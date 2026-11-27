@@ -147,9 +147,8 @@ addons/gs_net/prediction/gs_net_predictor.gd::<members>::untyped_array	7
 addons/gs_net/prediction/gs_net_predictor.gd::_begin_correction::untyped_array	1
 addons/gs_net/prediction/gs_net_predictor.gd::_capture_visual::alloc	1
 addons/gs_net/prediction/gs_net_predictor.gd::_capture_visual::untyped_array	1
-addons/gs_net/prediction/gs_net_predictor.gd::_forget_through::alloc	1
 addons/gs_net/prediction/gs_net_predictor.gd::_forget_through::untyped_array	1
-addons/gs_net/prediction/gs_net_predictor.gd::_predicted_matches::alloc	3
+addons/gs_net/prediction/gs_net_predictor.gd::_predicted_matches::alloc	1
 addons/gs_net/prediction/gs_net_predictor.gd::_predicted_matches::untyped_array	3
 addons/gs_net/prediction/gs_net_predictor.gd::_remember::alloc	2
 addons/gs_net/prediction/gs_net_predictor.gd::_remember::untyped_array	1
@@ -159,7 +158,7 @@ addons/gs_net/prediction/gs_net_predictor.gd::reconcile::untyped_array	1
 addons/gs_net/prediction/gs_net_predictor.gd::visual_offset::untyped_array	1
 addons/gs_net/replication/gs_net_behaviour.gd::<members>::untyped_array	14
 addons/gs_net/replication/gs_net_behaviour.gd::_apply_read::dynamic_call	1
-addons/gs_net/replication/gs_net_behaviour.gd::_dirty_since::alloc	2
+addons/gs_net/replication/gs_net_behaviour.gd::_dirty_since::alloc	1
 addons/gs_net/replication/gs_net_behaviour.gd::_dirty_since::untyped_array	1
 addons/gs_net/replication/gs_net_behaviour.gd::_encode::alloc	3
 addons/gs_net/replication/gs_net_behaviour.gd::_encode::untyped_array	1
@@ -193,7 +192,7 @@ addons/gs_net/replication/gs_net_registry.gd::allocate_id::string_build	1
 addons/gs_net/replication/gs_net_registry.gd::change_owner::alloc	1
 addons/gs_net/replication/gs_net_registry.gd::change_owner::string_build	1
 addons/gs_net/replication/gs_net_registry.gd::describe::untyped_array	1
-addons/gs_net/replication/gs_net_registry.gd::owned_by::alloc	2
+addons/gs_net/replication/gs_net_registry.gd::owned_by::alloc	1
 addons/gs_net/replication/gs_net_registry.gd::predicted::alloc	1
 addons/gs_net/replication/gs_net_registry.gd::take_owned_by::alloc	1
 addons/gs_net/replication/gs_net_registry.gd::unregister::string_build	1
