@@ -56,6 +56,7 @@ func _test_snapshot_threads() -> void:
 			and str(on["note"]).contains("interest distance")))
 	_check("four workers send the same payloads, byte for byte %s" % _first_difference(off["payloads"], on["payloads"]),
 		_first_difference(off["payloads"], on["payloads"]) == "")
+	_check_stall_keeps_budgets(off)
 	_check("four workers leave the same PeerViews and budgets after every tick %s"
 			% _first_difference(off["states"], on["states"]),
 		_first_difference(off["states"], on["states"]) == "")
@@ -261,6 +262,20 @@ func _packed_float32_wire() -> void:
 			and packed.matches(PackedFloat32Array([1.0]), PackedFloat32Array()))
 	_check("PACKED_FLOAT32: the spec row carries the length",
 		GSNetSimCodec.spec_row(packed, 3).size() == 15 and int(GSNetSimCodec.spec_row(packed, 3)[14]) == N)
+
+
+## The serial run again, with the box stalled 2 s inside one snapshot (after peer 6's part) and the budget windows a
+## second ahead of the wall clock: read per call, the stall rolled them for peers 7 to 10 alone, the way a loaded box
+## once made serial and pooled differ. Its payloads must match [param off]'s, the unstalled serial run.
+func _check_stall_keeps_budgets(off: Dictionary) -> void:
+	_scenario_window_ahead_ms = 1000
+	_scenario_stall_ms = 2050
+	var stalled: Dictionary = _threads_scenario("ThreadsStall", 0, false)
+	_scenario_window_ahead_ms = 3_600_000
+	_scenario_stall_ms = 0
+	_check("a 2 s stall inside a snapshot leaves the later peers' budgets alone %s"
+			% _first_difference(off["payloads"], stalled["payloads"]),
+		_first_difference(off["payloads"], stalled["payloads"]) == "")
 
 
 func _input_batches_server_half(buffer: GSNetInput.Buffer, writer: GSNetWriter, read: Array) -> void:
