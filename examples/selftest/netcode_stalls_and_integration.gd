@@ -205,6 +205,9 @@ func _test_dropped_time_live() -> void:
 		return Vector2(clock.tick - before, float(Time.get_ticks_usec() - wall) / 1000000.0 * float(rate))
 
 	var remote := GSNetClock.new(rate)
+	# No snapshot follows the sync here, so past half a second the lead ceiling would hold the
+	# clock as through a server stall. This is the engine's dropped time, not the ceiling.
+	remote.lead_ceiling_seconds = 0.0
 	var remote_ran: Vector2 = await stall.call(remote)
 	# The server's clock in this process, alive through the second stall.
 	var beside := GSNetClock.new(rate, true)

@@ -98,10 +98,31 @@ func advance(delta: float, max_ticks: int = 8) -> int:
 	var step := _step_seconds()
 
 	var steps := 0
+	var ceiling := _lead_ceiling()
+	var held := false
 	while _accumulator >= step and steps < max_ticks:
+		if tick >= ceiling:
+			held = true
+			break
 		_accumulator -= step
 		tick += 1
 		steps += 1
+
+	if held:
+		# Past the newest snapshot by all the lead could want and the headroom too: the server is
+		# stalled or slower than its pace shows. Running on stamps commands its input buffer cannot
+		# hold, and the oldest, the ones it needs next, fall out. Held time is dropped, not owed, so
+		# the snapshot that lifts the ceiling brings no burst.
+		var waited := int(_accumulator / step)
+		_accumulator = fmod(_accumulator, step)
+		if waited > 0:
+			if GSLog.enabled(GSLog.Level.DEBUG, CHANNEL):
+				var held_fields := _state_fields()
+				held_fields["ceiling"] = ceiling
+				held_fields["newest_sampled"] = _newest_sampled
+				held_fields["held"] = _held_ticks + waited
+				GSLog.debug(CHANNEL, "input timeline held at the lead ceiling", held_fields)
+			_held_ticks += waited
 
 	# The estimate walks forward with the local clock and is re-anchored absolutely by
 	# every sample. Without this it is whatever the last packet said, and everything
@@ -121,7 +142,7 @@ func advance(delta: float, max_ticks: int = 8) -> int:
 			# and clamped at 1 the rest was lost. Bounded so a run of slips cannot carry the drawing away.
 			_slip = clampf(_slip + float(1 - steps), -MAX_SLIP, MAX_SLIP)
 
-	if _accumulator >= step:
+	if not held and _accumulator >= step:
 		# Still behind after the cap. Discard the backlog rather than carrying it
 		# into the next frame, where it would produce another oversized burst.
 		var dropped := int(_accumulator / step)
@@ -397,7 +418,7 @@ func sync_from_server(server_tick: int, rtt_ms: float) -> void:
 		snap_fields["error_ticks"] = error
 		snap_fields["snaps"] = _snap_count
 		GSLog.warn(CHANNEL, "clock snapped; predicted state is stale", snap_fields)
-		tick = target
+		tick = _below_ceiling(target)
 		_drift_scale = 1.0
 		return
 
@@ -411,7 +432,7 @@ func sync_from_server(server_tick: int, rtt_ms: float) -> void:
 			"clock caught up; it had fallen behind the server",
 			{"behind_ticks": error, "catch_ups": _catch_up_count}
 		)
-		tick = target
+		tick = _below_ceiling(target)
 		_drift_scale = 1.0
 		return
 
@@ -438,7 +459,7 @@ func _follow_reported_lead() -> void:
 		floor_fields["floors"] = _floor_count
 		floor_fields["lead_pos"] = snappedf(_lead_position(), 0.1)
 		GSLog.debug(CHANNEL, "clock caught up; it was behind the server", floor_fields)
-		tick = to
+		tick = _below_ceiling(to)
 		_drift_scale = 1.0
 		return
 	# A different session still snaps, when the round trip agrees on which way: the reported
@@ -453,7 +474,7 @@ func _follow_reported_lead() -> void:
 		fields["snaps"] = _snap_count
 		fields["round_trip_error"] = round_trip - tick
 		GSLog.warn(CHANNEL, "clock snapped; predicted state is stale", fields)
-		tick += behind
+		tick = _below_ceiling(tick + behind)
 		_drift_scale = 1.0
 
 
@@ -472,6 +493,11 @@ func _state_fields() -> Dictionary:
 ## [member _received_tick] for why it is not simply set.
 func _follow_arrival(sampled: int, anchor: bool) -> void:
 	var ahead := sampled - _received_tick
+
+	if anchor or ahead > snap_threshold_ticks() or sampled < _newest_sampled - snap_threshold_ticks():
+		_newest_sampled = sampled
+	else:
+		_newest_sampled = maxi(_newest_sampled, sampled)
 
 	if anchor or ahead > snap_threshold_ticks():
 		# The first sample, or a different session: nothing to filter against.
@@ -654,6 +680,27 @@ func _lead_position() -> float:
 	return maxf(minf(reported, cap), floor_at)
 
 
+## The furthest the input timeline may run: the newest snapshot this session carried plus the lead
+## the cap of [method _lead_position] allows over it, the arrival spread, and
+## [member lead_ceiling_seconds]. Measured from the snapshots, not from [member _received_tick], which
+## walks with local time: through a stall or a server slower than [constant PACE_MIN] it carried the
+## cap, and the input tick with it, hundreds of ticks past anything the server's input buffer holds.
+## No ceiling while unsynced, on the authority, or with [member lead_ceiling_seconds] at 0.
+func _lead_ceiling() -> int:
+	if is_authority or not _synced or lead_ceiling_seconds <= 0.0:
+		return 1 << 62
+	var jitter_ticks := int(ceilf(_arrival_jitter_ms / 1000.0 * float(tick_rate) * _pace)) if adaptive_margin else 0
+	var headroom := int(ceilf(lead_ceiling_seconds * float(tick_rate)))
+	return _newest_sampled + 2 * one_way_ticks() + _target_lead() + LEAD_CAP_TICKS \
+		+ input_margin_ticks + jitter_ticks + headroom
+
+
+## [param to], unless past [method _lead_ceiling]: a jump forward stops there (never moving the
+## tick back, which only the steering does).
+func _below_ceiling(to: int) -> int:
+	return mini(to, maxi(tick, _lead_ceiling()))
+
+
 ## Remembers how far ahead of local time [param produced] was sent, at the end of the frame
 ## that produced it: what a report about it is measured against.
 func _note_produced(produced: int) -> void:
@@ -681,7 +728,7 @@ func _steer_lead(delta: float) -> void:
 		_catch_up_count += 1
 		GSLog.debug(CHANNEL, "clock caught up to the reported lead",
 			{"behind_ticks": jump, "catch_ups": _catch_up_count})
-		tick += jump
+		tick = _below_ceiling(tick + jump)
 		_drift_scale = 1.0
 		return
 
@@ -715,6 +762,8 @@ func reset(start_tick: int = 0) -> void:
 	_jitter_ms = 0.0
 	_arrival_jitter_ms = 0.0
 	_received_tick = 0
+	_newest_sampled = 0
+	_held_ticks = 0
 	_settle_open = false
 	_local_ticks = 0.0
 	_lead_tick.clear()
@@ -759,6 +808,8 @@ func describe() -> Dictionary:
 		"lead_reports": _lead_reports,
 		"late_reports": _lead_late_reports,
 		"floors": _floor_count,
+		"held_ticks": _held_ticks,
+		"newest_sampled": _newest_sampled,
 		"lost_ms": int(_lost_seconds * 1000.0),
 	}
 

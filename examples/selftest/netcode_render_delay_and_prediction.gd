@@ -598,6 +598,9 @@ func _test_drawing_through_slips() -> void:
 	# 2. The receive timeline re-anchors: three ticks forward at once, then one back.
 	var receiving := GSNetClock.new(64, false)
 	receiving.set("_synced", true)
+	# Three seconds with no snapshot but the two placed by hand: the lead ceiling would hold the
+	# timeline as it does through a stall. This is the drawing, not the ceiling.
+	receiving.lead_ceiling_seconds = 0.0
 	t = 0.0
 	physics_time = 0.0
 	drawn.clear()

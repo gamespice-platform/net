@@ -45,6 +45,21 @@ func _neutralise() -> void:
 			(member as Object).call(&"neutralise")
 
 
+## Folds in what [param dropped], the input of an earlier tick, made happen that this one would
+## otherwise lose: a server whose input buffer overflowed drops the oldest it holds, and calls this on
+## the one that is oldest after it. Merge edges here (a press, a tap, a shot), never held state such
+## as where the player looks. The default calls [code]absorb_dropped(other)[/code] on each member that has
+## one, with the dropped input's member of the same name; override for plain fields, calling
+## [code]super(dropped)[/code] first.
+func _absorb(dropped: GSNetInput) -> void:
+	for prop in get_property_list():
+		if not (int(prop["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE):
+			continue
+		var member: Variant = get(prop["name"])
+		if member is Object and (member as Object).has_method(&"absorb_dropped"):
+			(member as Object).call(&"absorb_dropped", dropped.get(prop["name"]))
+
+
 func write(writer: GSNetWriter) -> void:
 	writer.write_uint(tick, 32)
 	# Quantised: a delta outside this range is not a real frame time, and accepting
@@ -168,6 +183,11 @@ class Buffer extends RefCounted:
 	## Inputs discarded for duplicating one already held.
 	var duplicate_count: int = 0
 
+	## Inputs dropped unconsumed, oldest first, because the buffer held more than [member capacity].
+	## On a server each folds its edges into the input after it ([method GSNetInput._absorb]) first,
+	## so a shot is late, never lost.
+	var overflow_count: int = 0
+
 	## Server side: the newest input tick ever offered to [method push], late ones included.
 	var _newest_tick: int = -1
 
@@ -239,7 +259,16 @@ class Buffer extends RefCounted:
 		_inputs.insert(index, input)
 
 		while _inputs.size() > capacity:
-			_inputs.pop_front()
+			var dropped: GSNetInput = _inputs.pop_front()
+			overflow_count += 1
+			# Server side (it has taken a tick): the dropped input is one it never simulated, and the
+			# next one it will is the oldest left. A client's history is replayed as it was sent.
+			if _last_consumed_tick >= 0 and not _inputs.is_empty():
+				_inputs[0]._absorb(dropped)
+			if overflow_count == 1 or overflow_count % 100 == 0:
+				GSLog.warn("net", "input buffer overflowed; the oldest unconsumed input was dropped", {
+					"tick": dropped.tick, "kept_from": _inputs[0].tick if not _inputs.is_empty() else -1,
+					"capacity": capacity, "overflows": overflow_count, "last_consumed": _last_consumed_tick})
 
 		return GSResult.success(true)
 
@@ -360,4 +389,5 @@ class Buffer extends RefCounted:
 			"starved": starved_count,
 			"late": late_count,
 			"duplicates": duplicate_count,
+			"overflow": overflow_count,
 		}

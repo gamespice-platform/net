@@ -44,10 +44,29 @@ The thing most often got wrong, and the reason `GSNetClock` is the first file to
 
 - **Measured from the quickest arrivals.** Per `PACE_WINDOW_SECONDS` (1.5 s) the snapshot whose tick stood furthest ahead of nominal local time (`_nominal_ticks`, never scaled by the pace); the pace is the gain between two windows' quickest over the time between them. A late packet never sets it.
 - **The median of three windows**, so one window across a server stall (and the catch-up after it) is not taken as its pace.
-- **Followed only below `PACE_NOMINAL` (0.97), let go above `PACE_RELEASE` (0.985).** The drift covers a few percent, and a server holding its rate leaves the clock exactly as it was (`server_pace()` is 1.0). Never below `PACE_MIN` (0.5): slower than that is stalled.
+- **Followed only below `PACE_NOMINAL` (0.97), let go above `PACE_RELEASE` (0.985).** The drift covers a few percent, and a server holding its rate leaves the clock exactly as it was (`server_pace()` is 1.0). Never below `PACE_MIN` (0.05; 0.5 until 2026-11-28, see below): slower than that is stalled.
 - **Everything measured in ticks runs at it:** local time (and so the reported lead), the tick step (`_step_seconds()`), a stall's credited ticks, the flight time and the jitter in ticks. The simulated step is still `tick_duration()`: the server simulates a tick of that length however long it takes, and so does the replay.
 - **The server is unchanged.** It stays the authority, and lag compensation and hit registration read its own ticks; only how fast the client stamps and draws them follows it.
 - **The first seconds still run ahead.** Until three windows are measured (about 6 s) the lead grows as before, then it is given back at `LEAD_RAISE_RATE`: netcode_demo's 75% server sits 3 ticks ahead with no snap after 30 s (at the nominal rate it never stops growing). Against a server at 1.0 or 0.98 of its rate, and on the authority, the clock's per-frame ticks, timelines and alphas hash the same before and after.
+
+### A server far slower, or stalled: the lead ceiling
+
+**The input timeline never runs further past the newest snapshot than the lead could want plus `lead_ceiling_seconds` (0.5 s)** (2026-11-28, gs-net-slow-server-lead-1, `_lead_ceiling()`). game-fatal-contact's hitreg run on an overloaded box (its sim server at 7-68% of real time) predicted about 650 ticks ahead: the server's 132-tick input buffer overflowed on every push and dropped the oldest command, the very tick it needed next, taps included. Two holes let it run:
+
+- **The pace floor.** At `PACE_MIN` 0.5 a server at a third of its rate left the clock running half again too fast, more than the steering (12% at most) gives back. The pace is now followed down to 0.05.
+- **The receive timeline walks with local time.** Through a stall `_received_tick` advanced with every tick run, and so did `server_tick()`, the cap in `_lead_position()`, and the input tick after it. The ceiling is measured from `_newest_sampled`, the newest tick any snapshot of the session carried, which only a snapshot moves: newest + twice the flight time + the round trip's lead + `LEAD_CAP_TICKS` + the margin + the arrival spread + the headroom.
+
+At the ceiling `advance` runs no tick and drops the held time rather than owing it (no burst when the next snapshot lifts it), counts it (`describe()["held_ticks"]`), and every forward jump (a snap, a catch-up, a floor) stops there too. The headroom stays under `SNAP_THRESHOLD_SECONDS` with the lead: at 1 s a clock held through a stall read as a different session when the server came back, and snapped. 0 turns it off; two netcode_demo checks that run seconds with no snapshot on purpose do.
+
+Measured (66 Hz hand-driven clock, 90 s, ticks ahead of the server at each snapshot; `netcode_demo` asks the same at 60 Hz, at most 100 ahead, no snap):
+
+| server | before: most ahead (snaps) | after |
+| --- | --- | --- |
+| 36% of its rate | 80 (11) | 4 (0) |
+| 20% | 136 (18) | 15 (0) |
+| 7% | 101 (25) | 35 (0) |
+| 50%, 5 s stall every 20 s | 173 | 50 (0) |
+| 30%, 15 s stall every 30 s | 512 (11) | 49 (0) |
 
 ## Time the engine drops
 

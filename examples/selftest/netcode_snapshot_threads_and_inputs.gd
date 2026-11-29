@@ -415,6 +415,8 @@ func _test_input_lead() -> void:
 
 	_check_stray_lead()
 	_check_server_pace()
+	_check_slow_server_lead()
+	_check_overflow_keeps_edges()
 
 
 func _check_stray_lead() -> void:
@@ -682,6 +684,89 @@ func _check_server_pace() -> void:
 	_check("a server holding its rate leaves the clock at the nominal pace (%.3f, at most %d ahead)"
 			% [float(nominal["pace"]), int(nominal["lead_max"])],
 		float(nominal["pace"]) == 1.0 and int(nominal["lead_max"]) <= 12)
+
+
+## gs-net-slow-server-lead-1: a server far slower than its rate, or one that stalls, never carries the input
+## timeline past what its input buffer (120 ticks by default) holds: at most 100 ticks ahead. Before, the pace was followed only down to
+## half, the receive timeline walked on through a stall, and the lead ran to 80-500 ticks: the buffer overflowed
+## on every push and dropped the very tick the server needed next.
+func _check_slow_server_lead() -> void:
+	for pace in [0.36, 0.2, 0.07]:
+		var run := _throttled_run(pace, 0.0, 0.0)
+		_check("against a server at %d%% of its rate the clock follows it (%.3f) and the lead stays short (at most %d ahead, %d snaps)"
+				% [int(pace * 100.0), float(run["pace"]), int(run["lead_max"]), int(run["snaps"])],
+			absf(float(run["pace"]) - pace) <= 0.02 and int(run["lead_max"]) <= 100 and int(run["snaps"]) == 0)
+	for stalls in [[0.5, 20.0, 5.0], [0.3, 30.0, 15.0]]:
+		var run := _throttled_run(stalls[0], stalls[1], stalls[2])
+		_check("a server at %d%% stalling %d s in every %d holds the input timeline at the ceiling (at most %d ahead, %d held, %d snaps)"
+				% [int(float(stalls[0]) * 100.0), int(stalls[2]), int(stalls[1]), int(run["lead_max"]), int(run["held"]), int(run["snaps"])],
+			int(run["lead_max"]) <= 100 and int(run["held"]) > 0 and int(run["snaps"]) == 0)
+
+
+## 60 s of a hand-driven 60 Hz clock against a server ticking [param pace] of that, silent for the last [param stall]
+## seconds of every [param period] (0: never). Returns the pace, the most ticks the input tick ran ahead of the server's
+## at any frame after the first 20 s (what its input buffer holds), the snaps after then, and the ticks held at the ceiling.
+func _throttled_run(pace: float, period: float, stall: float) -> Dictionary:
+	var clock := GSNetClock.new(60)
+	clock.follow_engine_time = false
+	clock.sync_from_server(100, 20.0)
+	var server_at := 100.0
+	var lead_max := 0
+	var snaps_at := 0
+	for f in 3600:
+		var _ticks := clock.advance(1.0 / 60.0)
+		if f == 1200:
+			snaps_at = int(clock.describe()["snaps"])
+		if f > 1200:
+			lead_max = maxi(lead_max, clock.tick - int(server_at))
+		if period > 0.0 and fmod(float(f) / 60.0, period) >= period - stall:
+			continue
+		var before := int(server_at)
+		server_at += pace
+		if int(server_at) == before:
+			continue
+		clock.sync_from_server(int(server_at), 20.0)
+		clock.note_input_lead(clock.tick, clock.tick - int(server_at))
+	return {"pace": clock.server_pace(), "lead_max": lead_max,
+		"snaps": int(clock.describe()["snaps"]) - snaps_at, "held": int(clock.describe().get("held_ticks", 0))}
+
+
+## A server's input buffer past capacity drops its oldest command, the one it needs next; the shot in it is fired
+## on the command after (the input's own _absorb, or a member's absorb_dropped), and the drop is counted.
+func _check_overflow_keeps_edges() -> void:
+	var buffer := GSNetInput.Buffer.new(4)
+	var _none := buffer.take(9)
+	for t in range(10, 15):
+		var input := DemoInput.new()
+		input.tick = t
+		input.fire = t == 10
+		buffer.push(input)
+	var next := buffer.oldest() as DemoInput
+	_check("an overflowing server buffer counts the drop (%s) and fires the dropped shot on the next command (tick %d, fire %s)"
+			% [str(buffer.get(&"overflow_count")), next.tick, str(next.fire)],
+		int(buffer.get(&"overflow_count")) == 1 and next.tick == 11 and next.fire
+			and int(buffer.describe().get("overflow", -1)) == 1)
+
+	var members := GSNetInput.Buffer.new(2)
+	var _none2 := members.take(0)
+	for t in range(1, 4):
+		var input := MemberInput.new()
+		input.tick = t
+		input.cmd.buttons = 1 if t == 1 else 4
+		members.push(input)
+	var kept := members.oldest() as MemberInput
+	_check("a member's absorb_dropped folds the dropped command's buttons in (%d)" % kept.cmd.buttons,
+		kept.tick == 2 and kept.cmd.buttons == 5)
+
+	var history := GSNetInput.Buffer.new(2)
+	for t in range(1, 4):
+		var input := DemoInput.new()
+		input.tick = t
+		input.fire = t == 1
+		history.push(input)
+	_check("a client's history overflows without rewriting what it sent (tick %d fire %s)"
+			% [history.oldest().tick, str((history.oldest() as DemoInput).fire)],
+		history.oldest().tick == 2 and not (history.oldest() as DemoInput).fire)
 
 
 ## 40 s of a hand-driven 60 Hz clock against a server ticking [param pace] of that, a snapshot per server tick echoing the latest command at once.

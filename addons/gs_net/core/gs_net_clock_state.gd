@@ -111,6 +111,18 @@ var _synced_with_rtt: bool = false
 var _snap_count: int = 0
 var _catch_up_count: int = 0
 
+## The newest tick any snapshot of this session carried. Unlike [member _received_tick] it never walks
+## with local time, so a stalled or slow server cannot carry it, or the lead ceiling, forward.
+var _newest_sampled: int = 0
+## How far past the newest snapshot (seconds, beyond the lead the round trip and the margins already
+## want) the input timeline may run before it holds ([method _lead_ceiling]). It bounds how many
+## commands a stalled server's input buffer has to hold, well inside the default 120-tick history. Kept
+## under [constant SNAP_THRESHOLD_SECONDS] with the lead: at a second, the clock held through a stall
+## read as a different session when the server came back, and snapped. 0 turns the ceiling off.
+var lead_ceiling_seconds: float = 0.5
+## Ticks the input timeline held at the ceiling instead of running, this session.
+var _held_ticks: int = 0
+
 # Once the server says how early this client's commands reach it ([method note_input_lead]),
 # the input timeline is steered by that, not by the round trip. See
 # docs/timelines.md#the-input-lead-the-server-reports.
@@ -167,8 +179,11 @@ const PACE_NOMINAL := 0.97
 ## A pace followed already is let go only above this, so a server near [constant PACE_NOMINAL] does
 ## not switch it on and off.
 const PACE_RELEASE := 0.985
-## The slowest pace followed: a server slower than this is stalled, not slow.
-const PACE_MIN := 0.5
+## The slowest pace followed. A server below this is stalled rather than slow, and the lead ceiling
+## ([method _lead_ceiling]) holds the input timeline against it. At 0.5 a server at a third of its rate
+## left this clock running half again too fast, more than the steering can give back, and the input
+## lead grew into the hundreds of ticks (gs-net-slow-server-lead-1).
+const PACE_MIN := 0.05
 ## Windows the followed pace is the median of: one window across a server stall is not its pace.
 const PACE_WINDOWS := 3
 

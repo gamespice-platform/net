@@ -10,5 +10,6 @@ extends RefCounted
 # 27: GSNetManager.set_native_core(core, note) / native_core() / native_note() (a game installs its own snapshot core).
 # 28: GSNetConfig.snapshot_clock_from_tick (the snapshot clock counts ticks, for hand-driven or compared servers).
 # 29: GSNetConfig.native_submit_batch (every peer's native interest submit in one GSSimNetCore.submit_peers_interest call).
-const LEVEL := 29
+# 30: GSNetInput._absorb(dropped) (an input folds in the edges of one dropped before it), GSNetInput.Buffer.overflow_count and describe()'s "overflow", GSNetClock.lead_ceiling_seconds and describe()'s "held_ticks" / "newest_sampled". Additive.
+const LEVEL := 30
 const OLDEST := 1

@@ -365,6 +365,11 @@ class DemoInput extends GSNetInput:
 		move = Vector2.ZERO
 		fire = false
 
+	# A shot in an input the server dropped is fired on the next one: late, never lost.
+	func _absorb(dropped: GSNetInput) -> void:
+		super(dropped)
+		fire = fire or (dropped as DemoInput).fire
+
 
 ## A command-shaped member, as GSFpsCommand is in the games.
 class DemoCommand extends RefCounted:
@@ -375,6 +380,9 @@ class DemoCommand extends RefCounted:
 	func neutralise() -> void:
 		move = Vector2.ZERO
 		buttons = 0
+
+	func absorb_dropped(other: Object) -> void:
+		buttons |= (other as DemoCommand).buttons
 
 
 ## An input with no _neutralise of its own: only members.

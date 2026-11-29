@@ -95,6 +95,8 @@ What it costs: a mover is stopped by where the remote was a view lag ago, so two
 
 Each input packet carries the last few inputs, because every lost input packet is otherwise a tick the server runs on the previous command. `GSNetInput.write_batch` / `read_batch` encode them (count, the first tick in full, each later one as a varint step); `Buffer.recent(count, upto_tick)` gives a client its copies from the replay history; `Buffer.last_consumed_tick()` lets a server skip copies it has already simulated rather than count each as late. Duplicates are counted, not applied twice.
 
+**A server's buffer past capacity never drops a fire edge silently** (2026-11-28, gs-net-slow-server-lead-1). It still drops the oldest input, but first hands it to the next one's `_absorb(dropped)`, counts `overflow_count` (`describe()["overflow"]`) and warns on the first overflow and every 100th. The default `_absorb` calls `absorb_dropped(other)` on each member that has one; an input whose edges are plain fields overrides it (`fire = fire or dropped.fire`). A client's buffer, the replay history, is trimmed with no merge: rewriting history would change what is replayed.
+
 Wiring it is each game's bridge; every game's bridge and the game template batch their inputs, each sending the last five (`INPUT_COPIES`).
 
 ## Inputs are untrusted
