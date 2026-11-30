@@ -27,12 +27,9 @@ var _signed_key: int = -1
 var _fast_declarations: Array = []
 var _fast_encoded: Array = []
 
-## Whether the last [method _encoded_for] answer was encoded at its bit (copied) rather than at
-## bit 0 (shifted): a slot so the lookup returns no pair per entity per peer.
+## Whether the last [method _encoded_for] answer was encoded at its bit (copied), not shifted.
 var _found_aligned := false
-
-## What [member _signed] and the fast pair are reset to when a snapshot opens: an array no
-## caller holds, so [code]is_same[/code] matches nothing, without a new array per snapshot.
+## The reset value of [member _signed] and the fast pair: held by no caller, so is_same misses.
 static var _NO_SET: Array[GSNetVar] = []
 
 ## Declaration -> its index in [member net_vars], built once [method _bind] has the list.
@@ -499,9 +496,8 @@ func state_bits(declarations: Array[GSNetVar], pad: int) -> int:
 	return int(encoded[1])
 
 
-## The encoding of [param declarations] for a writer [param pad] bits into a byte: the
-## [method _encode] result, and in [member _found_aligned] whether it was encoded at that bit
-## (copied with [method GSNetWriter.write_bit_run]) or at bit 0 (shifted into place).
+## The [method _encode] result for [param declarations] at a writer [param pad] bits into a byte;
+## [member _found_aligned] says whether it was encoded at that bit (copied) or at 0 (shifted).
 func _encoded_for(declarations: Array[GSNetVar], pad: int) -> Array:
 	# One shared copy, shifted into place, unless something in it is byte-aligned: a string or
 	# bytes aligns before its bytes, so such a set is encoded at the bit it will be laid in at
@@ -531,12 +527,9 @@ func _encoded_for(declarations: Array[GSNetVar], pad: int) -> Array:
 
 	if key < 0:
 		return _encode(declarations, at)
-	# Looked up before one is made, so a table already there costs no throwaway default.
-	var table: Variant = _encoded.get(at)
-	if table == null:
-		table = {}
-		_encoded[at] = table
-	var at_pad: Dictionary = table
+	if not _encoded.has(at):
+		_encoded[at] = {}
+	var at_pad: Dictionary = _encoded[at]
 	var encoded: Array
 	if at_pad.has(key):
 		encoded = at_pad[key]
@@ -1019,11 +1012,9 @@ func _encoded_for_cached(declarations: Array[GSNetVar], pad: int, cache: EncodeC
 
 	if key < 0:
 		return _encode(declarations, at)
-	var table: Variant = cache.encoded.get(at)
-	if table == null:
-		table = {}
-		cache.encoded[at] = table
-	var at_pad: Dictionary = table
+	if not cache.encoded.has(at):
+		cache.encoded[at] = {}
+	var at_pad: Dictionary = cache.encoded[at]
 	var encoded: Array
 	if at_pad.has(key):
 		encoded = at_pad[key]
