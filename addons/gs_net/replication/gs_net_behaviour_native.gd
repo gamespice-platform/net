@@ -25,8 +25,8 @@ func _native_spec() -> Array:
 
 ## What [method GSNetBehaviour._native_values] calls; a script that overrides any of them is read through it.
 const _NATIVE_READ_HOOKS: Array[StringName] = [&"_net_read_property", &"_native_values", &"estimated_bits"]
-## Script id -> whether [method _native_direct_reads] holds for it, worked out once per script (held in its own script; see there).
-const _ReadCache := preload("gs_net_behaviour_read_cache.gd")
+## The chain's statics (the direct-reads cache, the encode shortcuts switch), held outside it; see there.
+const _Statics := preload("gs_net_behaviour_statics.gd")
 
 
 ## Whether the native core may read this behaviour's values without [method GSNetBehaviour._native_values]
@@ -36,7 +36,7 @@ func _native_direct_reads() -> bool:
 	var script := get_script() as Script
 	if script == null:
 		return false
-	var cache: Dictionary = _ReadCache.by_script_id
+	var cache: Dictionary = _Statics.by_script_id
 	var key := script.get_instance_id()
 	if cache.has(key):
 		return cache[key]
@@ -102,8 +102,12 @@ static func _native_hook_counts(script: Script) -> Array[int]:
 	return counts
 
 
-## Off only to measure (and to test) what the two shortcuts in [method _native_encode] save.
-static var native_encode_shortcuts := true
+## Off only to measure (and to test) what the two shortcuts in [method _native_encode] save. Stored in the statics script.
+static var native_encode_shortcuts: bool:
+	get:
+		return _Statics.native_encode_shortcuts
+	set(value):
+		_Statics.native_encode_shortcuts = value
 
 
 ## [param value] as declaration [param index] writes it, begun at each of the first
@@ -114,11 +118,11 @@ func _native_encode(index: int, value: Variant, pads: int) -> Array:
 	# Nobody can be sent an owner-only property of an entity with no owner (a bot, an NPC):
 	# [method GSNetVar.visible_to] is false for every peer, so the core never asks for these
 	# bytes. Encoding them is a codec call at each of eight bit offsets per entity per snapshot.
-	if native_encode_shortcuts and declaration.audience == GSNetVar.Audience.OWNER and identity != null and identity.owner_peer_id <= 0:
+	if _Statics.native_encode_shortcuts and declaration.audience == GSNetVar.Audience.OWNER and identity != null and identity.owner_peer_id <= 0:
 		return []
 	# The same value as the last snapshot's encodes to the same bytes (a codec is a function of the value and the bit it starts at): kept per declaration.
 	var kept: Variant = _native_encoded.get(index)
-	if native_encode_shortcuts and kept != null and int(kept[1]) == pads and typeof(kept[0]) == typeof(value) and kept[0] == value:
+	if _Statics.native_encode_shortcuts and kept != null and int(kept[1]) == pads and typeof(kept[0]) == typeof(value) and kept[0] == value:
 		return kept[2]
 	var out: Array = []
 	for pad in pads:

@@ -29,9 +29,6 @@ var _fast_encoded: Array = []
 
 ## Whether the last [method _encoded_for] answer was encoded at its bit (copied), not shifted.
 var _found_aligned := false
-## The reset value of [member _signed] and the fast pair: held by no caller, so is_same misses.
-static var _NO_SET: Array[GSNetVar] = []
-
 ## Declaration -> its index in [member net_vars], built once [method _bind] has the list.
 var _index_of: Dictionary = {}
 
@@ -80,9 +77,9 @@ func begin_snapshot_reads(now_ms: int = -1, for_workers: bool = false) -> void:
 	_reads_by_serial.erase(_read_serial - _KEPT_READS)
 	_shared_dirty.clear()
 	_encoded.clear()
-	_signed = _NO_SET
-	_fast_declarations = _NO_SET
-	_fast_encoded = _NO_SET
+	_signed = _Statics.no_set
+	_fast_declarations = _Statics.no_set
+	_fast_encoded = _Statics.no_set
 	_snapshot_now_ms = now_ms if now_ms >= 0 else Time.get_ticks_msec()
 	_snapshot_reads_open = true
 	if for_workers:
