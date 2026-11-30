@@ -654,7 +654,7 @@ func _apply_read(declaration: GSNetVar, value: Variant) -> void:
 		_net_write_property(property, value)
 		_baseline[property] = value
 		_read_now[property] = true
-		declaration.change_handler.call(previous, value)
+		declaration.change_handler.call(previous, value)  # perf-lint: allow dynamic_call the change handler is a Callable the game supplies
 		return
 	_net_write_property(property, value)
 	_baseline[property] = value

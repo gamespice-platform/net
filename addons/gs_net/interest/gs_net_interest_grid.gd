@@ -49,7 +49,7 @@ func _prepare(all: Array[GSNetIdentity], _context: Dictionary) -> void:
 				continue
 			_slots.append(identity)
 			positions.append(identity.world_position())
-		_index.call(&"build", positions, cell_size, ignore_vertical)
+		_index.call(&"build", positions, cell_size, ignore_vertical)  # perf-lint: allow dynamic_call the native class may be absent, so it is not named at parse time
 		_indexed_count = _slots.size()
 		return
 	_index = null

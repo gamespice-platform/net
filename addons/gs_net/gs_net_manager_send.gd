@@ -439,7 +439,7 @@ func _apply_native_result(job: SnapshotJob, r: Array, core_interest: bool, conte
 	var counts: PackedInt32Array = r[2]
 	for index in payloads.size():
 		var payload: PackedByteArray = payloads[index]
-		send_fn.call(peer_id, payload, GSNetMessage.Delivery.UNRELIABLE)
+		send_fn.call(peer_id, payload, GSNetMessage.Delivery.UNRELIABLE)  # perf-lint: allow dynamic_call the transport is a Callable the game supplies
 		largest_part_bytes = maxi(largest_part_bytes, payload.size())
 		budget.note_packet(peer_id, payload.size())
 		stats.note_sent(payload.size(), counts[index])

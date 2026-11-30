@@ -7,6 +7,9 @@ extends RefCounted
 
 const CHANNEL := "net.lagcomp"
 
+## A sample's extra state when no behaviour added any: shared and read-only.
+const _NO_EXTRA: Dictionary = {}
+
 ## One recorded moment for one entity.
 class Sample extends RefCounted:
 	var tick: int
@@ -124,12 +127,17 @@ func record(identities: Array[GSNetIdentity], tick: int) -> void:
 		if identity.entity is Node3D:
 			rotation = (identity.entity as Node3D).global_basis.get_rotation_quaternion()
 
-		var extra := {}
+		# One shared read-only empty until a behaviour adds something: most entities record
+		# nothing extra, and a dictionary per entity per tick was the cost of finding that out.
+		var extra := _NO_EXTRA
 		for behaviour in identity.behaviours:
-			if behaviour.has_method("_net_record_history"):
-				var contributed: Variant = behaviour.call("_net_record_history")
-				if contributed is Dictionary:
-					extra.merge(contributed as Dictionary, true)
+			var contributed := behaviour._net_record_history()
+			if contributed.is_empty():
+				continue
+			if extra.is_read_only():
+				extra = contributed.duplicate()
+			else:
+				extra.merge(contributed, true)
 
 		_track_for(identity.net_id).record(
 			Sample.new(tick, identity.world_position(), rotation, extra)

@@ -41,8 +41,8 @@ func _neutralise() -> void:
 		if not (int(prop["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE):
 			continue
 		var member: Variant = get(prop["name"])
-		if member is Object and (member as Object).has_method(&"neutralise"):
-			(member as Object).call(&"neutralise")
+		if member is Object and (member as Object).has_method(&"neutralise"):  # perf-lint: allow dynamic_call only for a silent player's input, members are the game's
+			(member as Object).call(&"neutralise")  # perf-lint: allow dynamic_call only for a silent player's input, members are the game's
 
 
 func write(writer: GSNetWriter) -> void:
@@ -134,7 +134,7 @@ static func read_batch(reader: GSNetReader, make: Callable) -> Array[GSNetInput]
 		else:
 			tick += maxi(1, reader.read_varint())
 
-		var input: GSNetInput = make.call()
+		var input: GSNetInput = make.call()  # perf-lint: allow dynamic_call the input factory is a Callable the game supplies
 		input.tick = tick
 		input.delta = reader.read_float_range(0.0, 0.5, 12)
 		input._read(reader)

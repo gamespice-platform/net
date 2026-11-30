@@ -147,7 +147,7 @@ func announce_schema(peer_id: int) -> bool:
 		return false
 
 	var payload := messages.schema_payload()
-	send_fn.call(peer_id, payload, GSNetMessage.Delivery.RELIABLE)
+	send_fn.call(peer_id, payload, GSNetMessage.Delivery.RELIABLE)  # perf-lint: allow dynamic_call the transport is a Callable the game supplies
 	stats.note_sent(payload.size(), 1)
 	GSNetCostProbe.note(&"schema", GSNetCostProbe.OUT, payload.size())
 	return true
@@ -294,7 +294,7 @@ func step(delta: float) -> void:
 		else:
 			client_tick(clock.tick)
 
-		ticked.emit(clock.tick)
+		ticked.emit(clock.tick)  # perf-lint: allow emit_in_loop one emit per fixed tick is the signal's contract
 
 
 ## Server side, read during a tick's simulate: whether this [method server_tick] ends by recording history and sending a snapshot (always
@@ -415,8 +415,7 @@ func _apply_input(peer_id: int, input: GSNetInput, tick: int) -> void:
 
 	for identity in registry.owned_by(peer_id):
 		for behaviour in identity.behaviours:
-			if behaviour.has_method("_net_apply_input"):
-				behaviour.call("_net_apply_input", input, tick)
+			behaviour._net_apply_input(input, tick)
 
 
 ## One client tick: sample input, predict, interpolate.
@@ -533,7 +532,7 @@ func interpolate_frame(alpha: float = -1.0) -> void:
 ## Applies a snapshot payload. Client side.
 func receive_snapshot(payload: PackedByteArray) -> GSResult:
 	if latency.delaying():
-		latency.hold(_apply_snapshot.bind(payload))
+		latency.hold(_apply_snapshot.bind(payload))  # perf-lint: allow dynamic_call only while the simulated-latency shim delays
 		return GSResult.success(true)
 	return _apply_snapshot(payload)
 
@@ -553,7 +552,7 @@ func flush_reconcile() -> void:
 	if _pending_reconcile.is_empty():
 		return
 	var waiting := _pending_reconcile
-	_pending_reconcile = {}
+	_pending_reconcile = _reconcile_spare
 	for net_id: int in waiting:
 		var entry: Array = waiting[net_id]
 		var identity: GSNetIdentity = entry[0]
@@ -561,6 +560,8 @@ func flush_reconcile() -> void:
 		if not is_instance_valid(identity) or registry.get_identity(net_id) != identity:
 			continue
 		_reconcile(identity, int(entry[1]), entry[2])
+	waiting.clear()
+	_reconcile_spare = waiting
 
 
 func _forget_entity(net_id: int) -> void:
@@ -587,7 +588,7 @@ func send(message: GSNetMessage, peer_id: int = 0) -> GSResult:
 		return encoded
 
 	var payload := writer.to_bytes()
-	send_fn.call(peer_id, payload, messages.delivery_of(message.type_name()))
+	send_fn.call(peer_id, payload, messages.delivery_of(message.type_name()))  # perf-lint: allow dynamic_call the transport is a Callable the game supplies
 	stats.note_sent(payload.size(), 1)
 	GSNetCostProbe.note(message.type_name(), GSNetCostProbe.OUT, payload.size())
 
@@ -599,7 +600,7 @@ func send(message: GSNetMessage, peer_id: int = 0) -> GSResult:
 ## Rate-limited per peer on the server: every client message costs work.
 func receive(payload: PackedByteArray, from_peer_id: int) -> GSResult:
 	if latency.delaying():
-		latency.hold(_receive_now.bind(payload, from_peer_id))
+		latency.hold(_receive_now.bind(payload, from_peer_id))  # perf-lint: allow dynamic_call only while the simulated-latency shim delays
 		return GSResult.success(true)
 	return _receive_now(payload, from_peer_id)
 

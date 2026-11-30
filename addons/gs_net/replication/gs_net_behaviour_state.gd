@@ -179,6 +179,23 @@ func _net_predicts() -> bool:
 	return true
 
 
+## Hands this behaviour the input for [param _tick], before [method _net_simulate]: on the server for
+## the entities the sending peer owns, on the owning client when predicting and replaying. Default:
+## ignored. A virtual rather than looked up by name, so the per-tick call is a direct one.
+func _net_apply_input(_input: GSNetInput, _tick: int) -> void:
+	pass
+
+
+## Extra state [GSNetHistory] records beside position and rotation each tick (a crouch flag, an
+## animation frame), merged across the entity's behaviours. Default: none, a shared read-only empty
+## dictionary, so a behaviour that adds nothing allocates nothing.
+func _net_record_history() -> Dictionary:
+	return _NO_HISTORY
+
+
+const _NO_HISTORY: Dictionary = {}
+
+
 ## Called on a receiving peer after a batch of properties is applied.
 ##
 ## For work that should happen once per update rather than once per property.

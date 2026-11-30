@@ -47,6 +47,16 @@ var _last_mismatch: Dictionary = {}
 ## [member GSNetConfig.skip_matching_replays]. Trimmed to the unacknowledged window.
 var _predicted: Dictionary = {}
 
+## The two snapshots of what a reconciled entity showed, before and after: refilled by every
+## [method reconcile] rather than made anew, as nothing keeps them past it.
+var _visual_before: Dictionary[String, Variant] = {}
+var _visual_after: Dictionary[String, Variant] = {}
+
+## Value dictionaries [method _drop_tick] took out of [member _predicted], for [method _remember]
+## to refill. At most [constant _SPARE_VALUES_MAX]; the rest are let go.
+var _spare_values: Array[Dictionary] = []
+const _SPARE_VALUES_MAX := 256
+
 ## net_id -> the newest tick [method predict] simulated it for, where a replay stops.
 var _last_predicted: Dictionary = {}
 
@@ -71,8 +81,8 @@ func predict(
 			continue
 
 		for behaviour in identity.behaviours:
-			if input != null and behaviour.has_method("_net_apply_input"):
-				behaviour.call("_net_apply_input", input, tick)
+			if input != null:
+				behaviour._net_apply_input(input, tick)
 			behaviour._net_simulate(tick, delta)
 		_last_predicted[identity.net_id] = tick
 		_remember(identity, tick)
@@ -82,20 +92,40 @@ func predict(
 func _remember(identity: GSNetIdentity, tick: int) -> void:
 	if not config.skip_matching_replays or not config.reconcile_once_per_frame:
 		return
-	var values := {}
+	var ticks: Dictionary = _predicted.get(identity.net_id, _EMPTY)
+	if ticks.is_read_only():
+		ticks = {}  # perf-lint: allow alloc once per predicted entity, kept until it is forgotten
+		_predicted[identity.net_id] = ticks
+	# A tick predicted again (a replay) refills its own dictionary; a new one takes one the
+	# history bound dropped: a dictionary per predicted entity per tick otherwise.
+	var values := ticks.get(tick, _EMPTY) as Dictionary
+	if not values.is_read_only():
+		values.clear()
+	elif not _spare_values.is_empty():
+		values = _spare_values.pop_back()
+	else:
+		values = {}  # perf-lint: allow alloc only until the spare pool holds one history's worth
 	for behaviour in identity.behaviours:
 		for declaration in behaviour.net_vars:
 			values[declaration.property] = behaviour._net_read_property(declaration.property)
-	var ticks: Dictionary = _predicted.get(identity.net_id, {})
-	if ticks.is_empty():
-		_predicted[identity.net_id] = ticks
 	ticks[tick] = values
 	# Bounded by the input history: an older tick could never be replayed from anyway.
 	var oldest := tick - config.input_history_ticks
 	if ticks.size() > config.input_history_ticks:
 		for t: int in ticks.keys():
 			if t < oldest:
-				ticks.erase(t)
+				_drop_tick(identity.net_id, t)
+
+
+## Erases tick [param t] of [param net_id] from [member _predicted], keeping its dictionary for
+## [method _remember] to refill.
+func _drop_tick(net_id: int, t: int) -> void:
+	var ticks := _predicted[net_id] as Dictionary
+	var values := ticks[t] as Dictionary
+	ticks.erase(t)
+	if _spare_values.size() < _SPARE_VALUES_MAX:
+		values.clear()
+		_spare_values.append(values)
 
 
 ## Whether the server's [param values] for [param server_tick] are what this client
@@ -132,7 +162,7 @@ func _forget_through(net_id: int, through: int) -> void:
 	var ticks: Dictionary = _predicted.get(net_id, _EMPTY)
 	for t: int in ticks.keys():
 		if t <= through:
-			ticks.erase(t)
+			_drop_tick(net_id, t)
 
 
 ## Accepts an authoritative state and replays everything since. [param authoritative_values] is what
@@ -166,7 +196,7 @@ func reconcile(
 
 	# What the client currently shows, before rewinding. Needed to measure the
 	# correction so it can be eased rather than snapped.
-	var before := _capture_visual(identity)
+	var before := _capture_visual(identity, _visual_before)
 
 	# 1. Rewind: adopt the server's state wholesale.
 	var applied := 0
@@ -232,8 +262,7 @@ func reconcile(
 		# Put the tick's own input back before simulating it.
 		if input != null:
 			for behaviour in identity.behaviours:
-				if behaviour.has_method("_net_apply_input"):
-					behaviour.call("_net_apply_input", input, replay_tick)
+				behaviour._net_apply_input(input, replay_tick)
 
 		for behaviour in identity.behaviours:
 			behaviour.net_replaying = true
@@ -258,10 +287,10 @@ func reconcile(
 		var ticks: Dictionary = _predicted.get(identity.net_id, _EMPTY)
 		for t: int in ticks.keys():
 			if t >= replay_tick:
-				ticks.erase(t)
+				_drop_tick(identity.net_id, t)
 
 	# 3. Measure how wrong the prediction was.
-	var after := _capture_visual(identity)
+	var after := _capture_visual(identity, _visual_after)
 	var error := _visual_error(before, after)
 
 	if not from_prediction:
@@ -368,8 +397,11 @@ func has_pending_correction(net_id: int) -> bool:
 	return _corrections.has(net_id)
 
 
-func _capture_visual(identity: GSNetIdentity) -> Dictionary:
-	var out := {"position": identity.world_position()}
+## Fills [param out] (one of the two reused buffers, [member _visual_before] and [member _visual_after])
+## with what [param identity] shows now, and returns it.
+func _capture_visual(identity: GSNetIdentity, out: Dictionary) -> Dictionary:
+	out.clear()
+	out["position"] = identity.world_position()
 
 	if identity.entity is Node3D:
 		out["rotation"] = (identity.entity as Node3D).global_basis.get_rotation_quaternion()

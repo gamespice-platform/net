@@ -251,7 +251,7 @@ func _send_to_peer(
 			payload[count_byte] = count & 0xFF
 			payload[count_byte + 1] = (payload[count_byte + 1] & 0xF0) | ((count >> 8) & 0x0F)
 
-		send_fn.call(peer_id, payload, GSNetMessage.Delivery.UNRELIABLE)
+		send_fn.call(peer_id, payload, GSNetMessage.Delivery.UNRELIABLE)  # perf-lint: allow dynamic_call the transport is a Callable the game supplies
 
 		largest_part_bytes = maxi(largest_part_bytes, payload.size())
 		budget.note_packet(peer_id, payload.size())
@@ -548,7 +548,7 @@ func _apply_build(build: SnapshotBuild, context: Dictionary) -> void:
 
 	for index in build.payloads.size():
 		var payload := build.payloads[index]
-		send_fn.call(peer_id, payload, GSNetMessage.Delivery.UNRELIABLE)
+		send_fn.call(peer_id, payload, GSNetMessage.Delivery.UNRELIABLE)  # perf-lint: allow dynamic_call the transport is a Callable the game supplies
 		largest_part_bytes = maxi(largest_part_bytes, payload.size())
 		budget.note_packet(peer_id, payload.size())
 		stats.note_sent(payload.size(), build.entity_counts[index])
