@@ -25,8 +25,8 @@ func _native_spec() -> Array:
 
 ## What [method GSNetBehaviour._native_values] calls; a script that overrides any of them is read through it.
 const _NATIVE_READ_HOOKS: Array[StringName] = [&"_net_read_property", &"_native_values", &"estimated_bits"]
-## Script -> whether [method _native_direct_reads] holds for it, worked out once per script.
-static var _direct_reads_by_script: Dictionary = {}
+## Script id -> whether [method _native_direct_reads] holds for it, worked out once per script (held in its own script; see there).
+const _ReadCache := preload("gs_net_behaviour_read_cache.gd")
 
 
 ## Whether the native core may read this behaviour's values without [method GSNetBehaviour._native_values]
@@ -36,15 +36,17 @@ func _native_direct_reads() -> bool:
 	var script := get_script() as Script
 	if script == null:
 		return false
-	if _direct_reads_by_script.has(script):
-		return _direct_reads_by_script[script]
+	var cache: Dictionary = _ReadCache.by_script_id
+	var key := script.get_instance_id()
+	if cache.has(key):
+		return cache[key]
 	var base := script
 	var ok := true
 	while base != null and base.get_global_name() != &"GSNetBehaviour":
 		ok = ok and base is GDScript
 		base = base.get_base_script()
 	ok = ok and base != null and _native_hook_counts(script) == _native_hook_counts(base)
-	_direct_reads_by_script[script] = ok
+	cache[key] = ok
 	return ok
 
 
