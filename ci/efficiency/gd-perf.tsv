@@ -9,7 +9,6 @@ addons/gs_net/bandwidth/gs_net_budget.gd::accumulate_record::untyped_array	1
 addons/gs_net/bandwidth/gs_net_budget.gd::begin_tick::alloc	2
 addons/gs_net/bandwidth/gs_net_budget.gd::describe_peer::untyped_array	1
 addons/gs_net/core/gs_net_clock.gd::_credit_dropped::alloc	1
-addons/gs_net/core/gs_net_clock.gd::_follow_reported_lead::alloc	1
 addons/gs_net/core/gs_net_clock.gd::_state_fields::alloc	1
 addons/gs_net/core/gs_net_clock.gd::_state_fields::untyped_array	1
 addons/gs_net/core/gs_net_clock.gd::_steer_lead::alloc	1
@@ -58,7 +57,6 @@ addons/gs_net/gs_net_manager_send.gd::_send_snapshots_native::untyped_array	1
 addons/gs_net/gs_net_manager_send.gd::_send_snapshots_pooled::untyped_array	1
 addons/gs_net/gs_net_manager_send.gd::_snapshot_workers::alloc	1
 addons/gs_net/gs_net_manager_send.gd::_snapshot_workers::string_build	2
-addons/gs_net/gs_net_manager_send.gd::_submit_native::alloc	1
 addons/gs_net/gs_net_manager_send.gd::_within_send_budget::untyped_array	1
 addons/gs_net/gs_net_manager_state.gd::<members>::untyped_array	8
 addons/gs_net/gs_net_manager_state.gd::_delayed_send::dynamic_call	1
