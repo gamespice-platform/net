@@ -11,5 +11,6 @@ extends RefCounted
 # 28: GSNetConfig.snapshot_clock_from_tick (the snapshot clock counts ticks, for hand-driven or compared servers).
 # 29: GSNetConfig.native_submit_batch (every peer's native interest submit in one GSSimNetCore.submit_peers_interest call).
 # 30: the GSNetBehaviour statics live in replication/gs_net_behaviour_statics.gd, so the script graph is freed at exit.
-const LEVEL := 30
+# 31: GSNetConfig.sim_interp_tracks_only defaults on; GSNetInterpolator.native_tracks_only is the process-wide fallback.
+const LEVEL := 31
 const OLDEST := 1

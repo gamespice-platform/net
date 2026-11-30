@@ -92,8 +92,10 @@ static var native_submit_batch := true
 
 ## With [member sim_interp], keep a remote entity's samples only in the native interpolator (no [GSNetInterpTrack]);
 ## reads go through [method GSNetInterpolator.track_samples], [method GSNetInterpolator.newest_tick] and
-## [method GSNetInterpolator.value_at]. A game that reads [code]_tracks[/code] directly must leave it off.
-@export var sim_interp_tracks_only: bool = false
+## [method GSNetInterpolator.value_at]. On by default, so every game shares the native client path; a game that
+## reads [code]_tracks[/code] directly must turn it off. [member GSNetInterpolator.native_tracks_only] (the gs-game
+## [code]net_interp_tracks_only 0[/code] cvar) is the process-wide fallback to the GDScript tracks.
+@export var sim_interp_tracks_only: bool = true
 
 ## Leave a remote entity alone for a frame when its interpolated draw equals what was written the frame before and no
 ## snapshot arrived since: no writes, no [method GSNetBehaviour._net_interpolated]. Only for games whose hook just

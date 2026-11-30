@@ -69,6 +69,9 @@ var _late_fed: bool = false
 const NATIVE_CLASS := &"GSSimInterpolator"
 ## Off for a test or a bench that wants the GDScript path in a process with the library.
 static var native_enabled := true
+## Fallback for [member GSNetConfig.sim_interp_tracks_only]: false keeps the GDScript tracks beside the native ones in
+## every interpolator built afterwards (read once, at construction; the gs-game [code]net_interp_tracks_only[/code] cvar).
+static var native_tracks_only := true
 var _native: Object = null
 ## Whether the native interpolator holds the only tracks: no [GSNetInterpTrack] is kept, and
 ## every read of a track goes to the library.
@@ -94,7 +97,7 @@ func _init(p_config: GSNetConfig) -> void:
 		_native = ClassDB.instantiate(NATIVE_CLASS)
 		_native_all = ClassDB.class_has_method(NATIVE_CLASS, &"apply_all")
 		_native_repeat = ClassDB.class_has_method(NATIVE_CLASS, &"push_repeat")
-		_native_only = config.sim_interp_tracks_only and _native_repeat and ClassDB.class_has_method(NATIVE_CLASS, &"samples")
+		_native_only = config.sim_interp_tracks_only and native_tracks_only and _native_repeat and ClassDB.class_has_method(NATIVE_CLASS, &"samples")
 		if config.skip_settled_interp and ClassDB.class_has_method(NATIVE_CLASS, &"set_settled_skip"):
 			_native.set_settled_skip(true)
 		snapshot_batch = GSNetSnapshotBatch.create(config, self)
