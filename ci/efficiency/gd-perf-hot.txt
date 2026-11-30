@@ -6,6 +6,7 @@ addons/gs_net/wire/gs_net_writer.gd
 addons/gs_net/wire/gs_net_reader.gd
 addons/gs_net/wire/gs_net_packet.gd
 addons/gs_net/replication/gs_net_behaviour.gd
+addons/gs_net/replication/gs_net_behaviour_receive.gd
 addons/gs_net/replication/gs_net_var.gd
 addons/gs_net/replication/gs_net_identity.gd
 addons/gs_net/replication/gs_net_registry.gd
