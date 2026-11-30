@@ -256,7 +256,7 @@ func write(writer: GSNetWriter, value: Variant) -> void:
 
 		Type.CUSTOM:
 			if write_fn.is_valid():
-				write_fn.call(writer, value)
+				write_fn.call(writer, value)  # perf-lint: allow dynamic_call a custom codec is a Callable the game supplies
 			else:
 				push_error(
 					"GSNetVar '%s' is CUSTOM but has no codec." % property
@@ -320,7 +320,7 @@ func read(reader: GSNetReader) -> Variant:
 
 		Type.CUSTOM:
 			if read_fn.is_valid():
-				return read_fn.call(reader)
+				return read_fn.call(reader)  # perf-lint: allow dynamic_call a custom codec is a Callable the game supplies
 			push_error("GSNetVar '%s' is CUSTOM but has no codec." % property)
 			return null
 

@@ -218,12 +218,17 @@ func _apply_entity(
 		if config.reconcile_once_per_frame:
 			# The newest tick wins; `values` is the server's whole state (absent filled from
 			# what came before), so an older snapshot's has nothing the newer one lacks.
-			var waiting: Array = _pending_reconcile.get(identity.net_id, [])
+			var waiting: Array = _pending_reconcile.get(identity.net_id, _NO_PENDING)
 			if not waiting.is_empty():
 				if int(waiting[1]) > tick:
 					return GSResult.success(tick)
 				_reconciles_coalesced += 1
-			_pending_reconcile[identity.net_id] = [identity, tick, values]
+				# Only this queue holds the entry: refilled in place for the newer tick.
+				waiting[0] = identity
+				waiting[1] = tick
+				waiting[2] = values
+			else:
+				_pending_reconcile[identity.net_id] = [identity, tick, values]  # perf-lint: allow alloc once per entity per flush, the flush consumes it
 		else:
 			_reconcile(identity, tick, values)
 	elif not values.is_empty():

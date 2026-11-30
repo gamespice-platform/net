@@ -27,6 +27,11 @@ var _signed_key: int = -1
 var _fast_declarations: Array = []
 var _fast_encoded: Array = []
 
+## Whether the last [method _encoded_for] answer was encoded at its bit (copied), not shifted.
+var _found_aligned := false
+## The reset value of [member _signed] and the fast pair: held by no caller, so is_same misses.
+static var _NO_SET: Array[GSNetVar] = []
+
 ## Declaration -> its index in [member net_vars], built once [method _bind] has the list.
 var _index_of: Dictionary = {}
 
@@ -56,6 +61,8 @@ var _share_dirty: bool = false
 ## the newest serial (one serial per tick), so this covers up to 16 ticks between snapshots;
 ## a peer further behind than that takes the per-peer path, which is never wrong.
 const _KEPT_READS := 17
+## The "serial no longer kept" default for [method _dirty_since]'s lookup: shared and read-only.
+const _NO_READS := {}
 
 
 ## The snapshot's clock, read once by the manager for every peer ([method begin_snapshot_reads]), or -1 outside one: what [member GSNetVar.max_rate] is measured against.
@@ -73,9 +80,9 @@ func begin_snapshot_reads(now_ms: int = -1, for_workers: bool = false) -> void:
 	_reads_by_serial.erase(_read_serial - _KEPT_READS)
 	_shared_dirty.clear()
 	_encoded.clear()
-	_signed = []
-	_fast_declarations = []
-	_fast_encoded = []
+	_signed = _NO_SET
+	_fast_declarations = _NO_SET
+	_fast_encoded = _NO_SET
 	_snapshot_now_ms = now_ms if now_ms >= 0 else Time.get_ticks_msec()
 	_snapshot_reads_open = true
 	if for_workers:
@@ -323,7 +330,7 @@ func _collect_dirty(
 
 ## What a peer whose record is exactly the reads of snapshot [param since] is owed now, by [method collect_dirty]'s rule. [code]null[/code] when those reads are gone or lack a property (take the per-peer path). Shared; do not modify.
 func _dirty_since(since: int, peer_id: int) -> Variant:
-	var then: Dictionary = _reads_by_serial.get(since, {})
+	var then: Dictionary = _reads_by_serial.get(since, _NO_READS)
 	if then.is_empty() and not net_vars.is_empty():
 		return null
 	var owner: int = identity.owner_peer_id
@@ -395,9 +402,8 @@ func write_state(
 		# peer after peer, and with nothing byte-aligned in it the encoding is bit-independent.
 		encoded = _fast_encoded
 	else:
-		var found := _encoded_for(declarations, pad)
-		encoded = found[0]
-		aligned = found[1]
+		encoded = _encoded_for(declarations, pad)
+		aligned = _found_aligned
 
 	if aligned:
 		writer.write_bit_run(encoded[0], pad, encoded[1])
@@ -484,18 +490,15 @@ func _shifted(encoded: Array, pad: int) -> PackedByteArray:
 ##
 ## Exact, not an estimate: the encoding measured is the one [method write_state] then copies. What [GSNetManager] cuts parts by ([member GSNetConfig.mtu]); [method estimated_bits] can be several times the real figure.
 func state_bits(declarations: Array[GSNetVar], pad: int) -> int:
-	var found := _encoded_for(declarations, pad & 7)
-	var encoded: Array = found[0]
-	if bool(found[1]):
+	var encoded := _encoded_for(declarations, pad & 7)
+	if _found_aligned:
 		return int(encoded[1]) - (pad & 7)
 	return int(encoded[1])
 
 
-## The encoding of [param declarations] for a writer [param pad] bits into a byte, as
-## [code][encoded, aligned][/code]: the [method _encode] result, and whether it was encoded at
-## that bit (copied with [method GSNetWriter.write_bit_run]) or at bit 0 (shifted into place).
+## The [method _encode] result for [param declarations] at a writer [param pad] bits into a byte;
+## [member _found_aligned] says whether it was encoded at that bit (copied) or at 0 (shifted).
 func _encoded_for(declarations: Array[GSNetVar], pad: int) -> Array:
-	var encoded: Array = []
 	# One shared copy, shifted into place, unless something in it is byte-aligned: a string or
 	# bytes aligns before its bytes, so such a set is encoded at the bit it will be laid in at
 	# (one copy per bit, eight at most) and copied, never shifted.
@@ -520,23 +523,24 @@ func _encoded_for(declarations: Array[GSNetVar], pad: int) -> Array:
 				aligned = true
 				break
 	var at := pad if aligned else 0
+	_found_aligned = aligned
 
-	if key >= 0:
-		var at_pad: Dictionary = _encoded.get(at, {})
-		if at_pad.has(key):
-			encoded = at_pad[key]
-		else:
-			encoded = _encode(declarations, at)
-			at_pad[key] = encoded
-			_encoded[at] = at_pad
-
-	if encoded.is_empty():
+	if key < 0:
+		return _encode(declarations, at)
+	if not _encoded.has(at):
+		_encoded[at] = {}
+	var at_pad: Dictionary = _encoded[at]
+	var encoded: Array
+	if at_pad.has(key):
+		encoded = at_pad[key]
+	else:
 		encoded = _encode(declarations, at)
+		at_pad[key] = encoded
 
-	if key >= 0 and not aligned:
+	if not aligned:
 		_fast_declarations = declarations
 		_fast_encoded = encoded
-	return [encoded, aligned]
+	return encoded
 
 
 ## The encoding of [param declarations], as [code][bytes, end bit, recorded, rate-limited properties][/code], begun [param pad] zero bits into its first byte.
@@ -650,7 +654,7 @@ func _apply_read(declaration: GSNetVar, value: Variant) -> void:
 		_net_write_property(property, value)
 		_baseline[property] = value
 		_read_now[property] = true
-		declaration.change_handler.call(previous, value)
+		declaration.change_handler.call(previous, value)  # perf-lint: allow dynamic_call the change handler is a Callable the game supplies
 		return
 	_net_write_property(property, value)
 	_baseline[property] = value
@@ -948,9 +952,8 @@ func write_for_view(
 		# bit-independent.
 		encoded = cache.fast_encoded
 	else:
-		var found := _encoded_for_cached(declarations, pad, cache)
-		encoded = found[0]
-		aligned = found[1]
+		encoded = _encoded_for_cached(declarations, pad, cache)
+		aligned = cache.aligned
 
 	if aligned:
 		writer.write_bit_run(encoded[0], pad, encoded[1])
@@ -993,15 +996,13 @@ func write_for_view(
 
 ## [method state_bits] with [param cache].
 func state_bits_cached(declarations: Array[GSNetVar], pad: int, cache: EncodeCache) -> int:
-	var found := _encoded_for_cached(declarations, pad & 7, cache)
-	var encoded: Array = found[0]
-	if bool(found[1]):
+	var encoded := _encoded_for_cached(declarations, pad & 7, cache)
+	if cache.aligned:
 		return int(encoded[1]) - (pad & 7)
 	return int(encoded[1])
 
 
 func _encoded_for_cached(declarations: Array[GSNetVar], pad: int, cache: EncodeCache) -> Array:
-	var encoded: Array = []
 	# One shared copy, shifted into place, unless something in it is byte-aligned; see the
 	# inline copy in [method state_bits].
 	var key := -1
@@ -1025,23 +1026,24 @@ func _encoded_for_cached(declarations: Array[GSNetVar], pad: int, cache: EncodeC
 				aligned = true
 				break
 	var at := pad if aligned else 0
+	cache.aligned = aligned
 
-	if key >= 0:
-		var at_pad: Dictionary = cache.encoded.get(at, {})
-		if at_pad.has(key):
-			encoded = at_pad[key]
-		else:
-			encoded = _encode(declarations, at)
-			at_pad[key] = encoded
-			cache.encoded[at] = at_pad
-
-	if encoded.is_empty():
+	if key < 0:
+		return _encode(declarations, at)
+	if not cache.encoded.has(at):
+		cache.encoded[at] = {}
+	var at_pad: Dictionary = cache.encoded[at]
+	var encoded: Array
+	if at_pad.has(key):
+		encoded = at_pad[key]
+	else:
 		encoded = _encode(declarations, at)
+		at_pad[key] = encoded
 
-	if key >= 0 and not aligned:
+	if not aligned:
 		cache.fast_declarations = declarations
 		cache.fast_encoded = encoded
-	return [encoded, aligned]
+	return encoded
 
 
 ## Every property read once for a native snapshot, then the two bandwidth estimates and the

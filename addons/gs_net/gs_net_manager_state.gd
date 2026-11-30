@@ -143,7 +143,14 @@ var _local_inputs: GSNetInput.Buffer = null
 
 ## net_id -> [identity, tick, values]: the newest snapshot's state for each predicted entity,
 ## waiting for [method flush_reconcile] ([member GSNetConfig.reconcile_once_per_frame]).
-var _pending_reconcile: Dictionary = {}
+var _pending_reconcile: Dictionary[int, Array] = {}
+
+## The emptied dictionary [method flush_reconcile] swaps with [member _pending_reconcile], so a flush
+## makes none.
+var _reconcile_spare: Dictionary[int, Array] = {}
+
+## The default for a [member _pending_reconcile] lookup that finds nothing: shared and read-only.
+const _NO_PENDING: Array = []
 
 ## Reconciliations a flush saved by keeping only the newest snapshot's, for [method describe].
 var _reconciles_coalesced: int = 0
@@ -297,7 +304,7 @@ func _observer_for(peer_id: int) -> GSNetIdentity:
 func _delayed_send(peer_id: int, payload: PackedByteArray, delivery: GSNetMessage.Delivery) -> void:
 	latency.hold(func() -> void:
 		if _send_fn.is_valid():
-			_send_fn.call(peer_id, payload, delivery))
+			_send_fn.call(peer_id, payload, delivery))  # perf-lint: allow dynamic_call the transport is a Callable the game supplies
 
 
 ## The ticks [param peer_id] has acknowledged lately: tick t sits at [code]t % size()[/code], an empty slot is -1, an empty
