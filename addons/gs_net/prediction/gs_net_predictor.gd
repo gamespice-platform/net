@@ -14,7 +14,7 @@ var config: GSNetConfig
 ## net_id -> {offset: Vector3, at_ms: int}
 ##
 ## Outstanding visual corrections being eased out.
-var _corrections: Dictionary = {}
+var _corrections: Dictionary[int, Dictionary] = {}
 
 ## When 0 or more, the clock easing reads, in milliseconds, instead of the wall clock (tests freeze it).
 var fixed_now_ms: int = -1
@@ -36,7 +36,7 @@ var _mismatches: Dictionary = {}
 var _unpredicted := 0
 ## net_id -> whether its last reconcile left it predicting. A reconcile from a state that was not
 ## a prediction (a dead player the server respawned) moves it, but is not a misprediction.
-var _was_predicting: Dictionary = {}
+var _was_predicting: Dictionary[int, bool] = {}
 ## Reconciles that moved an entity from a state it was not predicting: counted apart.
 var _unpredicted_moves := 0
 ## The newest of them, with both values: whether a mismatch is a real divergence or a
@@ -45,7 +45,7 @@ var _last_mismatch: Dictionary = {}
 
 ## net_id -> {tick: {property: value}}: what each predicted tick produced, for
 ## [member GSNetConfig.skip_matching_replays]. Trimmed to the unacknowledged window.
-var _predicted: Dictionary = {}
+var _predicted: Dictionary[int, Dictionary] = {}
 
 ## The two snapshots of what a reconciled entity showed, before and after: refilled by every
 ## [method reconcile] rather than made anew, as nothing keeps them past it.
@@ -58,7 +58,7 @@ var _spare_values: Array[Dictionary] = []
 const _SPARE_VALUES_MAX := 256
 
 ## net_id -> the newest tick [method predict] simulated it for, where a replay stops.
-var _last_predicted: Dictionary = {}
+var _last_predicted: Dictionary[int, int] = {}
 
 
 func _init(p_config: GSNetConfig) -> void:

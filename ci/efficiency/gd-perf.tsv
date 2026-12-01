@@ -1,6 +1,6 @@
 # gd-perf
 # Baselines only shrink: scripts/<gate> --update lowers or drops entries and refuses to add.
-addons/gs_net/bandwidth/gs_net_budget.gd::<members>::untyped_array	4
+addons/gs_net/bandwidth/gs_net_budget.gd::<members>::untyped_array	3
 addons/gs_net/bandwidth/gs_net_budget.gd::_by_accumulator::untyped_array	1
 addons/gs_net/bandwidth/gs_net_budget.gd::_order_into::untyped_array	1
 addons/gs_net/bandwidth/gs_net_budget.gd::_order_values_into::untyped_array	1
@@ -58,7 +58,7 @@ addons/gs_net/gs_net_manager_wire.gd::_entity_end_bit::untyped_array	1
 addons/gs_net/gs_net_manager_wire.gd::_entity_end_bit_cached::untyped_array	1
 addons/gs_net/gs_net_manager_wire.gd::_unchanged_runs::alloc	2
 addons/gs_net/gs_net_manager_wire.gd::_warn_parts_exhausted::alloc	1
-addons/gs_net/interest/gs_net_interest.gd::<members>::untyped_array	13
+addons/gs_net/interest/gs_net_interest.gd::<members>::untyped_array	9
 addons/gs_net/interest/gs_net_interest.gd::_candidates::untyped_array	1
 addons/gs_net/interest/gs_net_interest.gd::_evaluate::untyped_array	1
 addons/gs_net/interest/gs_net_interest.gd::_evaluate_into::untyped_array	1
@@ -87,7 +87,7 @@ addons/gs_net/interest/gs_net_interest.gd::scores_for::alloc	1
 addons/gs_net/interest/gs_net_interest.gd::scores_for::untyped_array	1
 addons/gs_net/interest/gs_net_interest.gd::thin_into::untyped_array	1
 addons/gs_net/interest/gs_net_interest_builtin.gd::_is_relevant::untyped_array	1
-addons/gs_net/interest/gs_net_interest_distance.gd::<members>::untyped_array	2
+addons/gs_net/interest/gs_net_interest_distance.gd::<members>::untyped_array	1
 addons/gs_net/interest/gs_net_interest_distance.gd::_evaluate_into::untyped_array	1
 addons/gs_net/interest/gs_net_interest_distance.gd::_evaluate_visible_into::untyped_array	1
 addons/gs_net/interest/gs_net_interest_distance.gd::_is_relevant::untyped_array	1
@@ -100,7 +100,7 @@ addons/gs_net/interest/gs_net_interest_distance.gd::native_config::alloc	1
 addons/gs_net/interest/gs_net_interest_distance.gd::native_config::untyped_array	1
 addons/gs_net/interest/gs_net_interest_distance.gd::scores_for::alloc	1
 addons/gs_net/interest/gs_net_interest_distance.gd::scores_for::untyped_array	1
-addons/gs_net/interest/gs_net_interest_grid.gd::<members>::untyped_array	4
+addons/gs_net/interest/gs_net_interest_grid.gd::<members>::untyped_array	2
 addons/gs_net/interest/gs_net_interest_grid.gd::_candidates::untyped_array	1
 addons/gs_net/interest/gs_net_interest_grid.gd::_is_relevant::untyped_array	1
 addons/gs_net/interest/gs_net_interest_grid.gd::_prepare::alloc	1
@@ -113,7 +113,7 @@ addons/gs_net/interest/gs_net_visibility.gd::from_cells::untyped_array	1
 addons/gs_net/interest/gs_net_visibility.gd::from_gs_map_mesh::untyped_array	1
 addons/gs_net/interest/gs_net_visibility.gd::native_dict::alloc	1
 addons/gs_net/interest/gs_net_visibility.gd::native_dict::untyped_array	1
-addons/gs_net/lagcomp/gs_net_history.gd::<members>::untyped_array	3
+addons/gs_net/lagcomp/gs_net_history.gd::<members>::untyped_array	1
 addons/gs_net/lagcomp/gs_net_history.gd::_init::untyped_array	1
 addons/gs_net/lagcomp/gs_net_history.gd::describe::untyped_array	1
 addons/gs_net/lagcomp/gs_net_history.gd::record::alloc	1
@@ -125,7 +125,7 @@ addons/gs_net/prediction/gs_net_input.gd::read_batch::alloc	1
 addons/gs_net/prediction/gs_net_input.gd::recent::alloc	1
 addons/gs_net/prediction/gs_net_input.gd::since::alloc	1
 addons/gs_net/prediction/gs_net_input.gd::write_batch::untyped_array	1
-addons/gs_net/prediction/gs_net_predictor.gd::<members>::untyped_array	7
+addons/gs_net/prediction/gs_net_predictor.gd::<members>::untyped_array	3
 addons/gs_net/prediction/gs_net_predictor.gd::_begin_correction::untyped_array	1
 addons/gs_net/prediction/gs_net_predictor.gd::_capture_visual::untyped_array	1
 addons/gs_net/prediction/gs_net_predictor.gd::_forget_through::untyped_array	1
@@ -136,7 +136,7 @@ addons/gs_net/prediction/gs_net_predictor.gd::_visual_error::untyped_array	1
 addons/gs_net/prediction/gs_net_predictor.gd::describe::untyped_array	1
 addons/gs_net/prediction/gs_net_predictor.gd::reconcile::untyped_array	1
 addons/gs_net/prediction/gs_net_predictor.gd::visual_offset::untyped_array	1
-addons/gs_net/replication/gs_net_behaviour.gd::<members>::untyped_array	14
+addons/gs_net/replication/gs_net_behaviour.gd::<members>::untyped_array	9
 addons/gs_net/replication/gs_net_behaviour.gd::_dirty_since::alloc	1
 addons/gs_net/replication/gs_net_behaviour.gd::_dirty_since::untyped_array	1
 addons/gs_net/replication/gs_net_behaviour.gd::_encode::alloc	3

@@ -5,7 +5,7 @@ extends "gs_net_behaviour_views.gd"
 
 var _native_props: Array[StringName] = []
 ## Declaration index -> [value, pads, encodings] of the last [method _native_encode], to answer an unchanged value without running the codec again.
-var _native_encoded: Dictionary = {}
+var _native_encoded: Dictionary[int, Array] = {}
 
 
 ## This behaviour's declarations for the native core: [code][properties, declarations,

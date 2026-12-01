@@ -63,13 +63,13 @@ func native_config(_config: GSNetConfig) -> Dictionary:
 
 
 ## observer peer_id -> {at_ms, ids: Dictionary}
-var _cache: Dictionary = {}
+var _cache: Dictionary[int, Dictionary] = {}
 
 ## observer peer_id -> {net_id: leave_at_ms}
-var _lingering: Dictionary = {}
+var _lingering: Dictionary[int, Dictionary] = {}
 
 ## observer peer_id -> {capped: bool, warned: bool, since_tick: int}
-var _cap_state: Dictionary = {}
+var _cap_state: Dictionary[int, Dictionary] = {}
 
 
 ## Whether [param observer] should know about [param entity]. [param context] carries whatever the
@@ -523,7 +523,7 @@ var _pk_pos: PackedVector3Array = PackedVector3Array()
 var _pk_owner: PackedInt32Array = PackedInt32Array()
 var _pk_flags: PackedByteArray = PackedByteArray()
 var _packed_ok: bool = false
-var _by_id: Dictionary = {}
+var _by_id: Dictionary[int, GSNetIdentity] = {}
 
 
 ## [method _pinned] and [method _resolve_into] in one pass over [param all], with no copy of the ids.

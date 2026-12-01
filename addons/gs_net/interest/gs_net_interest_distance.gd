@@ -41,7 +41,7 @@ extends GSNetInterest
 static var _native_visibility: int = -1
 
 ## Per identity, its cluster this snapshot ([method _prepare]); empty outside a snapshot.
-var _clusters: Dictionary = {}
+var _clusters: Dictionary[GSNetIdentity, int] = {}
 
 
 func _init() -> void:

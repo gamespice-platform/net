@@ -100,10 +100,10 @@ class Track extends RefCounted:
 var config: GSNetConfig
 
 ## net_id -> Track
-var _tracks: Dictionary = {}
+var _tracks: Dictionary[int, Track] = {}
 
 ## Entities currently rewound, so [method restore] can put them back.
-var _rewound: Dictionary = {}
+var _rewound: Dictionary[int, Dictionary] = {}
 
 var _rewinds: int = 0
 var _refused: int = 0

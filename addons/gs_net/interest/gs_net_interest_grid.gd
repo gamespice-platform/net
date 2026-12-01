@@ -19,7 +19,7 @@ extends GSNetInterest
 @export var ignore_vertical: bool = true
 
 ## cell key -> Array[GSNetIdentity]
-var _cells: Dictionary = {}
+var _cells: Dictionary[int, Array] = {}
 var _indexed_count: int = 0
 
 ## Uses the native cell index (gs-sim's GSSimInterestGrid, same candidates in the same order) when true. Off by default: it is main-thread only, so the grid stops being thread-safe while it runs, and it measured 1.2-1.3x on prepare plus queries.
@@ -27,7 +27,7 @@ var _indexed_count: int = 0
 @export var native: bool = false
 
 var _index: RefCounted = null
-var _slots: Array = []
+var _slots: Array[GSNetIdentity] = []
 
 
 func _init() -> void:

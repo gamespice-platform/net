@@ -9,13 +9,13 @@ extends "gs_net_behaviour_receive.gd"
 ## property -> value, read once for the snapshot being written; empty outside one.
 ##
 ## Each snapshot reads every property twice per peer (dirty check, write) through a dynamic `get`; the manager opens this with [method begin_snapshot_reads] and closes it with [method end_snapshot_reads], and outside it reads go straight to [method _net_read_property].
-var _snapshot_reads: Dictionary = {}
+var _snapshot_reads: Dictionary[StringName, Variant] = {}
 var _snapshot_reads_open: bool = false
 
 ## Within one snapshot: what each distinct set of properties encodes to, by the bit of a
 ## byte it starts at (always 0 for a set with nothing byte-aligned in it) and then by the
 ## set, as a bitmask of declaration indices. See [method write_state].
-var _encoded: Dictionary = {}
+var _encoded: Dictionary[int, Dictionary] = {}
 
 ## The last declarations array [method _signature] was worked out for within this snapshot,
 ## and its answer.
@@ -30,7 +30,7 @@ var _fast_encoded: Array = []
 ## Whether the last [method _encoded_for] answer was encoded at its bit (copied), not shifted.
 var _found_aligned := false
 ## Declaration -> its index in [member net_vars], built once [method _bind] has the list.
-var _index_of: Dictionary = {}
+var _index_of: Dictionary[GSNetVar, int] = {}
 
 ## Bit i set when declaration i may byte-align ([method GSNetVar.may_align]); laid against
 ## a [method _signature] in [method write_state].
@@ -43,11 +43,11 @@ var _read_serial: int = 0
 
 ## Serial -> that snapshot's reads, for the last [constant _KEPT_READS] snapshots: what a
 ## peer in step was last brought up to, for [method collect_dirty] to compare against.
-var _reads_by_serial: Dictionary = {}
+var _reads_by_serial: Dictionary[int, Dictionary] = {}
 
 ## Within one snapshot: [code]synced serial * 2 + is owner[/code] -> the dirty set every
 ## peer in step from that serial is owed. See [method collect_dirty].
-var _shared_dirty: Dictionary = {}
+var _shared_dirty: Dictionary[int, Array] = {}
 
 ## Whether this snapshot's dirty sets may be shared: nothing declared with an epsilon or a
 ## rate limit, whose answers depend on more than the two values compared. Worked out per

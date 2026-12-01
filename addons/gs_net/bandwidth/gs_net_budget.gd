@@ -46,7 +46,7 @@ class PeerBudget extends RefCounted:
 var config: GSNetConfig
 
 ## peer_id -> PeerBudget
-var _peers: Dictionary = {}
+var _peers: Dictionary[int, PeerBudget] = {}
 
 ## The clock of the snapshot being sent (ms), or -1 for the wall clock; the window rolls at it for every peer.
 ## Read per call, a window that ran out mid-snapshot gave later peers a fresh second the pooled and
