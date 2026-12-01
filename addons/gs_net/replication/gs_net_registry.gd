@@ -69,7 +69,7 @@ func allocate_id() -> GSResult:
 		return GSResult.fail(
 			GSError.CODE_STATE,
 			"The network id space is exhausted.",
-			"%d ids allocated this session; restart or widen ID_BITS" % _next_id
+			"%d ids allocated this session; restart or widen ID_BITS" % _next_id  # perf-lint: allow string_build error path
 		)
 
 	var id := _next_id
@@ -135,7 +135,7 @@ func register(
 func unregister(net_id: int) -> GSResult:
 	if not _by_id.has(net_id):
 		return GSResult.fail(
-			GSError.CODE_INVALID, "No entity with id %d." % net_id
+			GSError.CODE_INVALID, "No entity with id %d." % net_id  # perf-lint: allow string_build error path
 		)
 
 	# [b]The node may already be gone.[/b] The registry holds identities it does not own.
@@ -192,7 +192,7 @@ func was_recently_removed(net_id: int) -> bool:
 func change_owner(net_id: int, new_peer_id: int) -> GSResult:
 	if not _by_id.has(net_id):
 		return GSResult.fail(
-			GSError.CODE_INVALID, "No entity with id %d." % net_id
+			GSError.CODE_INVALID, "No entity with id %d." % net_id  # perf-lint: allow string_build error path
 		)
 
 	var identity: GSNetIdentity = _by_id[net_id]
@@ -274,13 +274,18 @@ func ids() -> PackedInt64Array:
 ## Entities owned by a peer.
 func owned_by(peer_id: int) -> Array[GSNetIdentity]:
 	var out: Array[GSNetIdentity] = []
+	_owned_into(peer_id, out)
+	return out
 
+
+## [method owned_by], appended to [param out]: for a caller that clears and refills one
+## list every tick rather than taking a new one. A copy all the same, so the caller may
+## register or unregister entities while walking it.
+func _owned_into(peer_id: int, out: Array[GSNetIdentity]) -> void:
 	for net_id in _by_owner.get(peer_id, _NO_IDS):
 		var identity := get_identity(net_id)
 		if identity != null:
 			out.append(identity)
-
-	return out
 
 
 ## Entities carrying an interest tag.

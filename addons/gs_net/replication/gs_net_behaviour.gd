@@ -60,23 +60,31 @@ var _share_dirty: bool = false
 const _KEPT_READS := 17
 ## The "serial no longer kept" default for [method _dirty_since]'s lookup: shared and read-only.
 const _NO_READS := {}
+const _NO_RATED: Array[StringName] = []  # [method _encode]'s empty rated list: shared, read-only.
 
 
 ## The snapshot's clock, read once by the manager for every peer ([method begin_snapshot_reads]), or -1 outside one: what [member GSNetVar.max_rate] is measured against.
 var _snapshot_now_ms: int = -1
 
+var _closed_reads: Dictionary[StringName, Variant] = {}  # [member _snapshot_reads] between snapshots: never written.
 
 ## Opens a snapshot's reads. [param now_ms] is the snapshot's clock (-1 reads it here).
 ##
 ## [param for_workers] (see [member GSNetConfig.snapshot_workers]) reads every property now, on this thread, and works out the bandwidth estimates, so nothing a worker asks of this behaviour writes to it or reads a node off the main thread.
 func begin_snapshot_reads(now_ms: int = -1, for_workers: bool = false) -> void:
-	# A fresh dictionary rather than a cleared one: the last one is kept, by serial.
+	# The last one is kept, by serial; the one leaving the kept window is cleared and reused.
 	_read_serial += 1
-	_snapshot_reads = {}
+	var evicted := _read_serial - _KEPT_READS
+	if _reads_by_serial.has(evicted):
+		_snapshot_reads = _reads_by_serial[evicted]
+		_reads_by_serial.erase(evicted)
+		_snapshot_reads.clear()
+	else:
+		_snapshot_reads = {}  # perf-lint: allow alloc the first _KEPT_READS snapshots only
 	_reads_by_serial[_read_serial] = _snapshot_reads
-	_reads_by_serial.erase(_read_serial - _KEPT_READS)
 	_shared_dirty.clear()
-	_encoded.clear()
+	for at_pad: Dictionary in _encoded.values():  # kept per pad (at most 8); pending entries keep the tuples
+		at_pad.clear()
 	_signed = _Statics.no_set
 	_fast_declarations = _Statics.no_set
 	_fast_encoded = _Statics.no_set
@@ -99,9 +107,10 @@ func begin_snapshot_reads(now_ms: int = -1, for_workers: bool = false) -> void:
 
 
 func end_snapshot_reads() -> void:
-	_snapshot_reads = {}
+	_snapshot_reads = _closed_reads
 	_shared_dirty.clear()
-	_encoded.clear()
+	for at_pad: Dictionary in _encoded.values():
+		at_pad.clear()
 	_snapshot_now_ms = -1
 	_snapshot_reads_open = false
 
@@ -129,7 +138,7 @@ func replicate(property: StringName, type: GSNetVar.Type) -> GSNetVar:
 	var declaration := GSNetVar.make(property, type)
 	declaration.bind_config(_config)
 	if net_vars.size() >= _MAX_NET_VARS:
-		push_error("%s: replicate(%s) refused, a behaviour replicates at most %d properties (6-bit index)." % [name, property, _MAX_NET_VARS])
+		push_error("%s: replicate(%s) refused, a behaviour replicates at most %d properties (6-bit index)." % [name, property, _MAX_NET_VARS])  # perf-lint: allow string_build setup error path
 		return declaration
 	net_vars.append(declaration)
 	return declaration
@@ -539,12 +548,13 @@ func _encoded_for(declarations: Array[GSNetVar], pad: int) -> Array:
 ##
 ## An index per property rather than a bitmask: smaller with a handful of properties, and needs only the shared registration order.
 func _encode(declarations: Array[GSNetVar], pad: int = 0) -> Array:
-	var native := GSNetSimCodec.encode(self, declarations, pad) if _sim_codec != null else []
-	if not native.is_empty():
-		return native
+	if _sim_codec != null:
+		var native := GSNetSimCodec.encode(self, declarations, pad)
+		if not native.is_empty():
+			return native
 	var scratch := GSNetWriter.new(64)
 	var recorded := {}
-	var rated: Array[StringName] = []
+	var rated: Array[StringName] = _NO_RATED
 
 	if pad > 0:
 		scratch.write_bits(0, pad)
@@ -564,6 +574,8 @@ func _encode(declarations: Array[GSNetVar], pad: int = 0) -> Array:
 		declaration.write(scratch, value)
 		recorded[declaration.property] = value
 		if declaration.max_rate > 0.0:
+			if rated.is_read_only():
+				rated = []  # perf-lint: allow alloc only for sets holding a rate-limited property
 			rated.append(declaration.property)
 
 	return [scratch.to_bytes(), scratch.bit_length(), recorded, rated]
@@ -591,19 +603,7 @@ func _signature(declarations: Array[GSNetVar]) -> int:
 ## it carried, and for everything else what the server last sent.
 func authoritative_values() -> Dictionary:
 	var out := {}
-
-	for declaration in net_vars:
-		var property := declaration.property
-
-		if not _baseline.has(property):
-			# Never received: invisible to this peer, or not sent yet. Nothing to rewind to.
-			continue
-
-		if declaration.max_rate > 0.0 and not _read_now.has(property):
-			continue
-
-		out[property] = _baseline[property]
-
+	_authoritative_into(out)
 	return out
 
 

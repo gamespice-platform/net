@@ -140,3 +140,19 @@ func extrapolated_value(property: StringName, velocity_property: StringName, tic
 	if heard is Vector2 and velocity is Vector2:
 		return (heard as Vector2) + (velocity as Vector2) * seconds
 	return heard
+
+
+## [method GSNetBehaviour.authoritative_values], written into [param out] (overwriting what it
+## holds for the same property): what the manager's receive path merges, without a dictionary per call.
+func _authoritative_into(out: Dictionary) -> void:  # perf-lint: allow untyped_array the receive path's values are untyped, as [method authoritative_values] returns
+	for declaration in net_vars:
+		var property := declaration.property
+
+		if not _baseline.has(property):
+			# Never received: invisible to this peer, or not sent yet. Nothing to rewind to.
+			continue
+
+		if declaration.max_rate > 0.0 and not _read_now.has(property):
+			continue
+
+		out[property] = _baseline[property]

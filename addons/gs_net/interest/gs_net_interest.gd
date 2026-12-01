@@ -481,7 +481,7 @@ static func _find(all: Array[GSNetIdentity], net_id: int) -> GSNetIdentity:
 ## snapshot; [code]index_snapshot([])[/code] after it.
 func index_snapshot(all: Array[GSNetIdentity]) -> void:
 	_indexed = all
-	_by_id = {}
+	_by_id.clear()
 	_packed_ok = false
 	if all.is_empty():
 		_pk_pos = PackedVector3Array()

@@ -136,7 +136,7 @@ func _read_snapshot_trailer(reader: GSNetReader, tick: int) -> GSResult:
 			stats.note_decode_failure()
 			return GSResult.fail(
 				GSError.CODE_PARSE, "Bad snapshot part trailer.",
-				"part %d of %d" % [part, total]
+				"part %d of %d" % [part, total]  # perf-lint: allow string_build error path
 			)
 		# After the trailer: padding, or the input lead ([method GSNetClock.note_input_lead]).
 		if reader.bits_remaining() >= INPUT_LEAD_BITS:
@@ -151,7 +151,7 @@ func _read_snapshot_trailer(reader: GSNetReader, tick: int) -> GSResult:
 			stats.note_decode_failure()
 			return GSResult.fail(
 				GSError.CODE_PARSE, "Bad snapshot part trailer.",
-				"part %d of %d" % [part, total]
+				"part %d of %d" % [part, total]  # perf-lint: allow string_build error path
 			)
 	return GSResult.success(Vector2i(part, total))
 
@@ -194,7 +194,7 @@ func _apply_entity(
 				applied = behaviour.read_state(reader, tick, true)
 			if not applied.ok:
 				return applied
-			values.merge(behaviour.authoritative_values(), true)
+			behaviour._authoritative_into(values)
 			for property: StringName in held:
 				behaviour._net_write_property(property, held[property])
 		else:
@@ -238,33 +238,40 @@ func _apply_entity(
 
 
 ## The unchanged list in a snapshot part's tail (see [method _write_unchanged_tail]): every id in it applied as an entity with an empty body. An id this client does not hold is skipped; there is nothing to step over. Leaves the reader at the part trailer.
+## [method _apply_unchanged_tail]'s id list and repeat batch, cleared and refilled per snapshot
+## rather than made. Packed arrays copy on write, so a callee that keeps one keeps its own.
+var _tail_ids := PackedInt32Array()
+var _tail_repeat := PackedInt64Array()
+
+
 func _apply_unchanged_tail(reader: GSNetReader, tick: int) -> GSResult:
 	var mark := reader.read_uint(8)
 	if not reader.ok() or mark != UNCHANGED_TAIL_MARK:
-		return GSResult.fail(GSError.CODE_PARSE, "Bad snapshot tail.", "mark %d" % mark)
+		return GSResult.fail(GSError.CODE_PARSE, "Bad snapshot tail.", "mark %d" % mark)  # perf-lint: allow string_build error path
 
 	var run_count := _read_gamma(reader)
 	if run_count < 0 or run_count > MAX_UNCHANGED_LISTED:
 		return GSResult.fail(GSError.CODE_PARSE, "Bad unchanged-entity list.")
 
-	var ids: PackedInt32Array = []
+	# The members themselves, not locals: a local copy of a packed array would copy on write.
+	_tail_ids.clear()
 	var cursor := 0
 	for _r in run_count:
 		var gap := _read_gamma(reader)
 		var length := _read_gamma(reader) + 1
-		if gap < 0 or length < 1 or ids.size() + length > MAX_UNCHANGED_LISTED:
+		if gap < 0 or length < 1 or _tail_ids.size() + length > MAX_UNCHANGED_LISTED:
 			return GSResult.fail(GSError.CODE_PARSE, "Bad unchanged-entity run.")
 		var first := cursor + gap
 		if first + length > (1 << GSNetRegistry.ID_BITS):
 			return GSResult.fail(GSError.CODE_PARSE, "Unchanged-entity run out of range.")
 		for id in range(first, first + length):
-			ids.append(id)
+			_tail_ids.append(id)
 		cursor = first + length
 
 	# Read whole before applying any: a list that turns out truncated must change nothing.
 	var batch := config.batch_unchanged
-	var repeat := PackedInt64Array()
-	for net_id in ids:
+	_tail_repeat.clear()
+	for net_id in _tail_ids:
 		var identity := registry.get_identity(net_id)
 		if identity == null:
 			continue
@@ -272,20 +279,20 @@ func _apply_unchanged_tail(reader: GSNetReader, tick: int) -> GSResult:
 			# What [method _apply_entity] does for a still remote entity, minus the values it would build and push: those repeat the track's newest sample, below.
 			for behaviour in identity.behaviours:
 				behaviour.apply_unchanged(tick)
-			repeat.append(net_id)
+			_tail_repeat.append(net_id)
 			continue
 		var applied := _apply_entity(identity, tick, null, identity.behaviours.size())
 		if not applied.ok:
 			return applied
 
-	if not repeat.is_empty():
-		for net_id in interpolator.push_repeat_batch(repeat, tick):
+	if not _tail_repeat.is_empty():
+		for net_id in interpolator.push_repeat_batch(_tail_repeat, tick):
 			# No earlier sample to repeat: the ordinary push.
 			var values := _interpolated_baseline(registry.get_identity(net_id))
 			if not values.is_empty():
 				interpolator.push(net_id, tick, values)
 
-	return GSResult.success(ids.size())
+	return GSResult.success(_tail_ids.size())
 
 
 ## What the server last SENT for [param identity]'s interpolated properties, as [method _apply_entity] hands the interpolator.

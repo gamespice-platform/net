@@ -407,15 +407,24 @@ func _still_registered(identities: Array[GSNetIdentity]) -> Array[GSNetIdentity]
 	return out
 
 
+## [method _apply_input]'s list of the peer's entities, cleared and refilled per input.
+var _input_owned: Array[GSNetIdentity] = []
+
+
 ## Hands an input to the entities a peer owns.
 ##
 ## Sanitised first, on the server, because everything in it came from a client.
 func _apply_input(peer_id: int, input: GSNetInput, tick: int) -> void:
 	input.sanitise(config.tick_rate)
 
-	for identity in registry.owned_by(peer_id):
+	# Filled before any is handed the input, as [method GSNetRegistry.owned_by] was: an
+	# entity the input registers is not handed it this tick.
+	_input_owned.clear()
+	registry._owned_into(peer_id, _input_owned)
+	for identity in _input_owned:
 		for behaviour in identity.behaviours:
 			behaviour._net_apply_input(input, tick)
+	_input_owned.clear()
 
 
 ## One client tick: sample input, predict, interpolate.
@@ -427,7 +436,7 @@ func client_tick(tick: int) -> void:
 
 	flush_reconcile()
 	var started := Time.get_ticks_usec()
-	predictor.predict(registry.predicted(), tick, clock.tick_duration())
+	predictor.predict(registry.all(), tick, clock.tick_duration())
 	_perf_predict_usec += Time.get_ticks_usec() - started
 	_perf_client_ticks += 1
 
@@ -451,7 +460,7 @@ func predict_tick(tick: int, input: GSNetInput = null) -> void:
 			and tick - _snapshot_heard_tick > _hold_ticks(config.prediction_hold_sec):
 		predicted = input.neutralised(input.tick)
 		_held_ticks += 1
-	predictor.predict(registry.predicted(), tick, clock.tick_duration(), predicted)
+	predictor.predict(registry.all(), tick, clock.tick_duration(), predicted)
 	_perf_predict_usec += Time.get_ticks_usec() - started
 	_perf_client_ticks += 1
 
@@ -614,7 +623,7 @@ func _receive_now(payload: PackedByteArray, from_peer_id: int) -> GSResult:
 			return GSResult.fail(
 				GSError.CODE_INVALID,
 				"Payload from a client is too large.",
-				"%d bytes from peer %d" % [payload.size(), from_peer_id]
+				"%d bytes from peer %d" % [payload.size(), from_peer_id]  # perf-lint: allow string_build error path
 			)
 
 		if not _message_limiter.allow(from_peer_id):
@@ -622,7 +631,7 @@ func _receive_now(payload: PackedByteArray, from_peer_id: int) -> GSResult:
 			return GSResult.fail(
 				GSError.CODE_RATE_LIMITED,
 				"Peer is sending too fast.",
-				"peer %d" % from_peer_id
+				"peer %d" % from_peer_id  # perf-lint: allow string_build error path
 			)
 
 	var reader := GSNetReader.new(payload)

@@ -169,7 +169,7 @@ func _evaluate_into(
 ## when the native core will answer (it walks its own); a GDScript question then walks per pair.
 func _prepare(all: Array[GSNetIdentity], context: Dictionary) -> void:
 	super._prepare(all, context)
-	_clusters = {}
+	_clusters.clear()
 	var config := context.get("config") as GSNetConfig
 	if _visibility_on() and not (config != null and config.native and config.native_interest and native_interest_ok()):
 		for identity in all:
@@ -179,7 +179,7 @@ func _prepare(all: Array[GSNetIdentity], context: Dictionary) -> void:
 func index_snapshot(all: Array[GSNetIdentity]) -> void:
 	super.index_snapshot(all)
 	if all.is_empty():
-		_clusters = {}
+		_clusters.clear()
 
 
 ## The cluster of [param identity] at [param at]: [method _prepare]'s, or walked now outside a snapshot.
