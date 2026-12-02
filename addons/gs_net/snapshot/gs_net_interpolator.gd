@@ -93,7 +93,7 @@ func _init(p_config: GSNetConfig) -> void:
 	config = p_config
 	_delay_snapshots = config.interpolation_buffer
 	_target_snapshots = _delay_snapshots
-	if native_enabled and config.sim_interp and not OS.has_feature("web") and ClassDB.class_exists(NATIVE_CLASS):
+	if native_enabled and config.sim_interp and ClassDB.class_exists(NATIVE_CLASS):
 		_native = ClassDB.instantiate(NATIVE_CLASS)
 		_native_all = ClassDB.class_has_method(NATIVE_CLASS, &"apply_all")
 		_native_repeat = ClassDB.class_has_method(NATIVE_CLASS, &"push_repeat")
