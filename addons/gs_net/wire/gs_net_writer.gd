@@ -8,8 +8,21 @@ extends RefCounted
 ## multi-gigabyte allocation before anything notices.
 const MAX_BYTES := 1 << 22
 
+## GameSpice Sim's [code]GSSimNetBits[/code] (the [code]net_bits[/code] module, docs/native.md): when its library is loaded, [method write_bits] queues
+## [code](value, bits)[/code] and one native call packs the queue when the bytes are read (an input batch is over a hundred
+## fields). The same bytes to the bit; false (gs-game cvar [code]net_writer_native 0[/code]) or no library: the script loop
+## below. Read at construction.
+static var native_pack := true
+const NATIVE_CLASS := &"GSSimNetBits"
+static var _packer: Object = null
+static var _packer_looked := false
+
 var _bytes: PackedByteArray = PackedByteArray()
 var _bit_pos: int = 0
+## Native pack: the queued pairs, and the bits [member _bytes] already holds.
+var _pending: PackedInt64Array = PackedInt64Array()
+var _packed_bits: int = 0
+var _deferred: bool = false
 
 ## Set when a write was refused. Checked once at the end rather than per call, so
 ## the common path stays branch-free at the call site.
@@ -22,6 +35,26 @@ func _init(reserve_bytes: int = 256) -> void:
 	# spirit, done by simply letting append grow it from a sensible start.
 	if reserve_bytes > 0:
 		_bytes.resize(0)
+	_deferred = native_pack and _native_packer() != null
+
+
+## The shared [code]GSSimNetBits[/code], or null without the library. Looked up once per process.
+static func _native_packer() -> Object:
+	if not _packer_looked:
+		_packer_looked = true
+		if ClassDB.class_exists(NATIVE_CLASS):
+			_packer = ClassDB.instantiate(NATIVE_CLASS)
+	return _packer
+
+
+## Packs the queued writes into [member _bytes]. Everything that reads or appends bytes directly calls it first.
+func _flush() -> void:
+	if _pending.is_empty():
+		return
+	# One call per flush in place of a script loop per field; the class is absent on the web, so it cannot be typed.
+	_bytes = _packer.call(&"pack", _bytes, _packed_bits, _pending)  # perf-lint: allow dynamic_call
+	_pending.clear()
+	_packed_bits = _bit_pos
 
 
 ## Writes the low [param bits] bits of [param value]. Bits go least-significant-first into each byte,
@@ -29,6 +62,16 @@ func _init(reserve_bytes: int = 256) -> void:
 func write_bits(value: int, bits: int) -> void:
 	if bits <= 0 or bits > 64:
 		push_error("GSNetWriter.write_bits: bits must be 1..64, got %d" % bits)
+		return
+
+	if _deferred:
+		# Refused whole at the ceiling (the loop below writes what fits first): either way the buffer is discarded.
+		if ((_bit_pos + bits + 7) >> 3) > MAX_BYTES:
+			overflowed = true
+			return
+		_pending.append(value)
+		_pending.append(bits)
+		_bit_pos += bits
 		return
 
 	var remaining := bits
@@ -259,6 +302,7 @@ func write_transform(
 func write_bytes(data: PackedByteArray) -> void:
 	write_varint(data.size())
 	align()
+	_flush()
 
 	if _bytes.size() + data.size() > MAX_BYTES:
 		overflowed = true
@@ -266,6 +310,7 @@ func write_bytes(data: PackedByteArray) -> void:
 
 	_bytes.append_array(data)
 	_bit_pos = _bytes.size() << 3
+	_packed_bits = _bit_pos
 
 
 ## Appends bytes with NO length prefix, byte-aligned first. For framing that carries its own length
@@ -273,6 +318,7 @@ func write_bytes(data: PackedByteArray) -> void:
 ## itself exactly.
 func write_aligned_bytes(data: PackedByteArray) -> void:
 	align()
+	_flush()
 
 	if _bytes.size() + data.size() > MAX_BYTES:
 		overflowed = true
@@ -280,6 +326,7 @@ func write_aligned_bytes(data: PackedByteArray) -> void:
 
 	_bytes.append_array(data)
 	_bit_pos = _bytes.size() << 3
+	_packed_bits = _bit_pos
 
 
 ## Appends what another writer wrote from bit [param from_bit] to bit [param to_bit].
@@ -306,6 +353,7 @@ func write_bit_run(data: PackedByteArray, from_bit: int, to_bit: int) -> void:
 		overflowed = true
 		return
 
+	_flush()
 	var first := from_bit >> 3
 
 	if (_bit_pos & 7) != 0:
@@ -318,6 +366,7 @@ func write_bit_run(data: PackedByteArray, from_bit: int, to_bit: int) -> void:
 
 	_bit_pos = end_bit
 	_bytes.resize((_bit_pos + 7) >> 3)
+	_packed_bits = _bit_pos
 
 
 ## Appends [param bits] bits another writer wrote from its bit 0, at whatever bit this one
@@ -339,6 +388,7 @@ func write_shifted_run(data: PackedByteArray, bits: int) -> void:
 		overflowed = true
 		return
 
+	_flush()
 	var offset := _bit_pos & 7
 
 	if offset == 0:
@@ -356,6 +406,7 @@ func write_shifted_run(data: PackedByteArray, bits: int) -> void:
 
 	_bit_pos = end_bit
 	_bytes.resize((_bit_pos + 7) >> 3)
+	_packed_bits = _bit_pos
 
 
 ## Writes a UTF-8 string with a length prefix. [param max_bytes] truncates rather than refusing, and
@@ -390,12 +441,15 @@ func byte_length() -> int:
 
 ## The written bytes, padded to a whole byte.
 func to_bytes() -> PackedByteArray:
+	_flush()
 	return _bytes.duplicate()
 
 
 func reset() -> void:
 	_bytes = PackedByteArray()
 	_bit_pos = 0
+	_pending.clear()
+	_packed_bits = 0
 	overflowed = false
 
 

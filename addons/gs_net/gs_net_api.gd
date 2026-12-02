@@ -12,5 +12,6 @@ extends RefCounted
 # 29: GSNetConfig.native_submit_batch (every peer's native interest submit in one GSSimNetCore.submit_peers_interest call).
 # 30: the GSNetBehaviour statics live in replication/gs_net_behaviour_statics.gd, so the script graph is freed at exit.
 # 31: GSNetConfig.sim_interp_tracks_only defaults on; GSNetInterpolator.native_tracks_only is the process-wide fallback.
-const LEVEL := 31
+# 32: GSNetWriter.native_pack (a writer's write_bits calls packed in one GSSimNetBits.pack call when gs-sim is installed).
+const LEVEL := 32
 const OLDEST := 1
