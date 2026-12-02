@@ -5,7 +5,7 @@ extends Node
 ## Run: [code]godot --headless --path . res://examples/visibility_selftest.tscn[/code]
 
 const SECTIONS := 7
-const CHECKS := 43
+const CHECKS := 44
 
 var _passed := 0
 var _failed := 0
@@ -159,6 +159,13 @@ func _interest() -> void:
 	interest._prepare(all, context)
 	_check(interest._clusters.size() == all.size() and _ids(interest.relevant_for(observer, all, 7, context)) == [1, 2, 4, 5],
 		"prepared: each entity's cluster looked up once, the same answer")
+	# A worker thread (gs_parallel interest chunks) must read the prepared cluster too: a node-typed key made that
+	# lookup call get_script() on a Node in the tree, which fails off the main thread, so it logged and walked again.
+	interest._clusters[hidden.get_instance_id()] = 4321
+	var seen: Array[int] = [-1]
+	var task := WorkerThreadPool.add_task(func() -> void: seen[0] = interest._cluster(hidden, Vector3(10, 2, 2)))
+	WorkerThreadPool.wait_for_task_completion(task)
+	_check(seen[0] == 4321, "a worker thread reads the prepared cluster (no tree walk, no off-thread node call)")
 	interest.index_snapshot([])
 	_check(interest._clusters.is_empty(), "and forgotten when the snapshot ends")
 	interest.visibility_audible_radius = 9.0

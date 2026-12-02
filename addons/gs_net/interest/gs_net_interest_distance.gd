@@ -40,8 +40,11 @@ extends GSNetInterest
 
 static var _native_visibility: int = -1
 
-## Per identity, its cluster this snapshot ([method _prepare]); empty outside a snapshot.
-var _clusters: Dictionary[GSNetIdentity, int] = {}
+## Per identity (by instance id), its cluster this snapshot ([method _prepare]); empty outside a snapshot.
+## Keyed by id, not by the node: a typed Object key validates with get_script(), which a Node in the tree
+## refuses off the main thread, so every worker-thread lookup (gs_parallel interest chunks) failed, logged two
+## errors and walked the tree again.
+var _clusters: Dictionary[int, int] = {}
 
 
 func _init() -> void:
@@ -173,7 +176,7 @@ func _prepare(all: Array[GSNetIdentity], context: Dictionary) -> void:
 	var config := context.get("config") as GSNetConfig
 	if _visibility_on() and not (config != null and config.native and config.native_interest and native_interest_ok()):
 		for identity in all:
-			_clusters[identity] = visibility.cluster_of(identity.world_position())
+			_clusters[identity.get_instance_id()] = visibility.cluster_of(identity.world_position())
 
 
 func index_snapshot(all: Array[GSNetIdentity]) -> void:
@@ -184,7 +187,7 @@ func index_snapshot(all: Array[GSNetIdentity]) -> void:
 
 ## The cluster of [param identity] at [param at]: [method _prepare]'s, or walked now outside a snapshot.
 func _cluster(identity: GSNetIdentity, at: Vector3) -> int:
-	var known: Variant = _clusters.get(identity)
+	var known: Variant = _clusters.get(identity.get_instance_id())
 	return int(known) if known != null else visibility.cluster_of(at)
 
 
