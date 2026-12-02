@@ -679,7 +679,7 @@ func _bound_run(order: StringName) -> Dictionary:
 
 
 ## [b]Mismatches are counted once per divergent server tick.[/b] The server is a second [Movement] fed the same inputs, snapshotted three ticks behind the client with [param skip] on or off; it is bumped on [param bumps] so the only differences are the ones the test put there.
-func _mismatch_run(skip: bool, bumps: Array) -> Dictionary:
+func _mismatch_run(skip: bool, bumps: Array, dead_from: int = -1, dead_to: int = -1) -> Dictionary:
 	var c := GSNetManager.new()
 	c.is_server = false
 	c.local_peer_id = 5
@@ -719,11 +719,13 @@ func _mismatch_run(skip: bool, bumps: Array) -> Dictionary:
 			server.position += Vector3(0.5, 0.0, 0.0)
 		states[t] = {&"position": server.position, &"velocity": server.velocity}
 		c.clock.tick = t
+		mover.predicts = t < dead_from or t > dead_to
 		if t > 3:
 			c._pending_reconcile[41] = [identity, t - 3, states[t - 3]]
 			c.flush_reconcile()
 		c.predict_tick(t, input)
 	var out: Dictionary = c.predictor.describe()
+	out["apart"] = mover.position.distance_to(server.position)
 	server.free()
 	remove_child(body)
 	body.free()
@@ -748,3 +750,14 @@ func _test_mismatch_accounting() -> void:
 			count += n
 		_check("skip %s: %d server-side divergences report %d (%s)" % [skip, bumps.size(), count, bent["mismatches"]],
 			count == (bumps.size() if skip else 0))
+	# A player dead through ticks 30-45 (GSNetBehaviour._net_predicts false), knocked aside at 32: one mismatch,
+	# the knock. Every reconcile after it until the respawn finds nothing remembered (the dead reconcile dropped
+	# it), which is not the prediction failing and is not counted as "(no prediction)".
+	var dead := _mismatch_run(true, [32], 30, 45)
+	var dead_count := 0
+	for n: int in (dead["mismatches"] as Dictionary).values():
+		dead_count += n
+	var unpredicted := int((dead["no_prediction"] as Dictionary).get(&"unpredicted", 0))
+	# Within the wire's rounding of the input (predict_wire_input), as for a player who never died.
+	_check("a dead player's reconciles are not mispredictions (%s; %d unpredicted, %.4f m off)" % [dead["mismatches"], unpredicted, float(dead["apart"])],
+		dead_count == 1 and unpredicted >= 10 and float(dead["apart"]) < 0.05)

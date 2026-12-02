@@ -31,6 +31,19 @@ var _skipped: int = 0
 ## for a server tick this client never remembered predicting. The first property that differed
 ## is the one counted. What says which part of a game's state the prediction gets wrong.
 var _mismatches: Dictionary = {}
+## Why there was no prediction for a server tick: [code]unpredicted[/code] the entity was not predicting
+## at its last reconcile (a dead player; not a mismatch, see [method _predicted_matches]), and the rest
+## the [code]&"(no prediction)"[/code] mismatch split: [code]repeat[/code] a tick already reconciled,
+## [code]none_kept[/code] nothing remembered for the entity at all, [code]ahead[/code] the server tick
+## is past the newest tick this client predicted, [code]forgotten[/code] older than every remembered tick
+## (acknowledged or out of the history), [code]hole[/code] between remembered ticks.
+var _no_prediction: Dictionary[StringName, int] = {}
+## Ticks [method predict] jumped over (the clock moved forward more than one tick) and ticks it predicted
+## again (the clock moved back), per entity summed.
+var _ticks_jumped := 0
+var _ticks_repredicted := 0
+## Replays that stopped at a tick with no input ([member GSNetConfig.input_history_ticks] too short).
+var _replay_gaps := 0
 ## Reconciles that rewound and did not replay, because the entity was not predicting
 ## (GSNetBehaviour._net_predicts).
 var _unpredicted := 0
@@ -60,6 +73,11 @@ const _SPARE_VALUES_MAX := 256
 ## net_id -> the newest tick [method predict] simulated it for, where a replay stops.
 var _last_predicted: Dictionary[int, int] = {}
 
+## net_id -> the newest server tick [method reconcile] took for it.
+var _last_reconciled: Dictionary[int, int] = {}
+## What [member _last_reconciled] held for the entity being reconciled, before this reconcile.
+var _reconciled_before := -1
+
 
 func _init(p_config: GSNetConfig) -> void:
 	config = p_config
@@ -84,6 +102,12 @@ func predict(
 			if input != null:
 				behaviour._net_apply_input(input, tick)
 			behaviour._net_simulate(tick, delta)
+		var last: int = _last_predicted.get(identity.net_id, -1)
+		if last >= 0:
+			if tick > last + 1:
+				_ticks_jumped += tick - last - 1
+			elif tick <= last:
+				_ticks_repredicted += 1
 		_last_predicted[identity.net_id] = tick
 		_remember(identity, tick)
 
@@ -137,7 +161,13 @@ func _predicted_matches(identity: GSNetIdentity, server_tick: int, values: Dicti
 	var ticks: Dictionary = _predicted.get(identity.net_id, _EMPTY)
 	var mine: Dictionary = ticks.get(server_tick, _EMPTY)
 	if mine.is_empty():
-		_note_mismatch(&"(no prediction)")
+		# [b]A player who was dead is not a misprediction.[/b] An entity that was not predicting at its last
+		# reconcile ([method GSNetBehaviour._net_predicts], a dead player) had every remembered tick past it
+		# dropped there, so the next snapshot always finds nothing; that reconcile rewinds and replays
+		# nothing. Counted under no_prediction, not as a mismatch: 518 of 524 "(no prediction)" in a 127-bot
+		# game-fatal-contact bench were this, and read as the prediction failing.
+		if _note_no_prediction(identity.net_id, server_tick) != &"unpredicted":
+			_note_mismatch(&"(no prediction)")
 		return false
 	var compared := 0
 	for behaviour in identity.behaviours:
@@ -158,6 +188,28 @@ func _predicted_matches(identity: GSNetIdentity, server_tick: int, values: Dicti
 
 func _note_mismatch(property: StringName) -> void:
 	_mismatches[property] = int(_mismatches.get(property, 0)) + 1
+
+
+## Counts why [param server_tick] had nothing remembered ([member _no_prediction]), and returns the reason.
+func _note_no_prediction(net_id: int, server_tick: int) -> StringName:
+	var ticks := _predicted.get(net_id, _EMPTY) as Dictionary
+	var why := &"hole"
+	if not bool(_was_predicting.get(net_id, true)):
+		why = &"unpredicted"
+	elif server_tick <= _reconciled_before:
+		why = &"repeat"
+	elif ticks.is_empty():
+		why = &"none_kept"
+	elif server_tick > int(_last_predicted.get(net_id, -1)):
+		why = &"ahead"
+	else:
+		var oldest := server_tick
+		for t: int in ticks:
+			oldest = mini(oldest, t)
+		if server_tick <= oldest:
+			why = &"forgotten"
+	_no_prediction[why] = _no_prediction.get(why, 0) + 1
+	return why
 
 
 ## Drops the remembered ticks up to [param through]: acknowledged, never compared again.
@@ -181,6 +233,8 @@ func reconcile(
 ) -> GSResult:
 	if not identity.is_predicted():
 		return GSResult.success(0)
+	_reconciled_before = _last_reconciled.get(identity.net_id, -1)
+	_last_reconciled[identity.net_id] = maxi(_reconciled_before, server_tick)
 
 	# The prediction already reached this state: a rewind and a replay would compute what the entity
 	# holds now. See GSNetConfig.skip_matching_replays.
@@ -260,6 +314,7 @@ func reconcile(
 					"history": config.input_history_ticks,
 				}
 			)
+			_replay_gaps += 1
 			break
 
 		# Put the tick's own input back before simulating it.
@@ -422,6 +477,7 @@ func clear() -> void:
 	_corrections.clear()
 	_was_predicting.clear()
 	_predicted.clear()
+	_last_reconciled.clear()
 
 
 func forget(net_id: int) -> void:
@@ -429,6 +485,7 @@ func forget(net_id: int) -> void:
 	_was_predicting.erase(net_id)
 	_predicted.erase(net_id)
 	_last_predicted.erase(net_id)
+	_last_reconciled.erase(net_id)
 
 
 ## Reconciliations skipped because the prediction already matched the server.
@@ -457,6 +514,10 @@ func describe() -> Dictionary:
 		"worst_error": "%.3f m" % _worst_error,
 		"pending": _corrections.size(),
 		"mismatches": _mismatches.duplicate(),
+		"no_prediction": _no_prediction.duplicate(),
+		"ticks_jumped": _ticks_jumped,
+		"ticks_repredicted": _ticks_repredicted,
+		"replay_gaps": _replay_gaps,
 		"unpredicted": _unpredicted,
 		"unpredicted_moves": _unpredicted_moves,
 		"last_mismatch": _last_mismatch.duplicate(),
