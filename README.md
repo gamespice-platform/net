@@ -148,3 +148,15 @@ The whole collection is at [zeesgames.com](https://zeesgames.com).
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
+
+## Status: work in progress
+
+GameSpice is large and still a big work in progress, in active development. A lot of it works, but it is not ready for general use yet. APIs, addon versions and layouts can change, so expect rough edges and breaking changes. No dates are promised.
+
+It is also a very large codebase: 94 public repositories in this organisation, many addons and many games built on them, and about 27,000 lines of code in this repo. That size is a big part of why things take time to finish and polish.
+
+- Works today: Multiplayer netcode for Godot 4. It keeps clocks in step, packs data tightly, copies game state from the server to clients, smooths what remote players do, predicts your own movement, checks hits fairly despite lag and more.
+- Tested: headless suite `netcode_demo.tscn`.
+- In use: games in Zee's Games run it on live servers.
+- Not ready: the API is still moving; the latest tag is `v0.1.49` and any tag can still bring breaking changes.
+- Problems and plans: [issue tracker](https://github.com/gamespice-platform/net/issues).
