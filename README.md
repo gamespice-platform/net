@@ -4,9 +4,14 @@ Multiplayer netcode for Godot 4. It keeps clocks in step, packs data tightly, co
 
 > gs-net is a [GameSpice](https://gamespice.net) addon, MIT licensed and built with Claude Code. `examples/netcode_demo.tscn` runs its checks headless. The netcode of every game in [Zee's Games](https://zeesgames.com) is this addon, and those games run on live servers.
 
-## Install
+## Install / Getting started
 
 Copy `addons/gs_core/` and `addons/gs_net/` into your project and enable both under **Project > Project Settings > Plugins**. Needs Godot 4.7 or newer.
+
+```bash
+git clone https://github.com/gamespice-platform/net
+cp -r net/addons/gs_net your-project/addons/   # then enable the plugin (copy gs_core too)
+```
 
 ## Use
 
