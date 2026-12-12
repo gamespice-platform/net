@@ -188,6 +188,25 @@ var _pace_measured: Array[float] = []
 ## [method _measure_pace]'s sorted copy of [member _pace_measured], reused.
 var _pace_sorted: Array[float] = []
 
+## On (the default, 2026-12-12): the pace is the median slope between window quickests at least
+## [constant PACE_HOLD_SPAN] windows apart over the last [constant PACE_HOLD_WINDOWS], and a new
+## anchor inside a session (the server's tick jumped) keeps the pace measured. Off: the median of
+## three window-to-window gains, back to nominal at every anchor, exactly as before. A client frame
+## that stalls reads the snapshots of the stall before its catch-up steps, so one window's quickest
+## arrival reads early by the stall and the next one's late; window to window that is about 0.17 of
+## pace a stall at 66 Hz, and against the owner's 0.856 server the median flickered between 0.83 and
+## 1.0, ran ahead at 1.0 and snapped (fc-owner-lag-1). A game binds a cvar to it.
+var pace_hold: bool = true
+## Window quickests [member pace_hold] keeps (10.5 s at 1.5 s windows).
+const PACE_HOLD_WINDOWS := 7
+## The fewest windows between the two ends of a slope [member pace_hold] takes.
+const PACE_HOLD_SPAN := 3
+## [member pace_hold]'s window quickests, oldest first, as [member _pace_from]; and its slopes, reused.
+var _pace_bests: Array[Vector2] = []
+var _pace_slopes: Array[float] = []
+## [member _nominal_ticks] when [member pace_hold] last took a snapshot's arrival: one a step.
+var _pace_read_at: float = -1.0
+
 ## For each input tick produced, by [code]tick % LEAD_HISTORY[/code]: the tick, and how far
 ## ahead of [member _local_ticks] it was when it was produced (and sent).
 var _lead_tick: PackedInt64Array = []

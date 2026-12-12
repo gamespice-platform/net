@@ -13,5 +13,6 @@ extends RefCounted
 # 30: the GSNetBehaviour statics live in replication/gs_net_behaviour_statics.gd, so the script graph is freed at exit.
 # 31: GSNetConfig.sim_interp_tracks_only defaults on; GSNetInterpolator.native_tracks_only is the process-wide fallback.
 # 32: GSNetWriter.native_pack (a writer's write_bits calls packed in one GSSimNetBits.pack call when gs-sim is installed).
-const LEVEL := 32
+# 33: GSNetClock.pace_hold (default on: the pace from a Theil-Sen line over 10.5 s, one arrival a step, kept across an in-session anchor).
+const LEVEL := 33
 const OLDEST := 1

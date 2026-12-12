@@ -1,4 +1,4 @@
-extends "netcode_snapshot_threads_and_inputs.gd"
+extends "netcode_server_pace.gd"
 
 ## Sections of netcode_demo.gd.
 

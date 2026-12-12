@@ -537,15 +537,27 @@ func _measure_pace(sampled: int, anchor: bool) -> void:
 		_pace_best = at
 		_pace_window_start = _nominal_ticks
 		_pace_measured.clear()
-		_set_pace(1.0)
+		_pace_bests.clear()
+		_pace_read_at = -1.0
+		# The server's tick jumped (a map change): it is the same server, still as slow.
+		if not (pace_hold and _synced):
+			_set_pace(1.0)
 		return
+	if pace_hold:
+		# A burst read in one step is one arrival, its first: the snapshots a stalled frame held
+		# are read before its catch-up steps, and the newest of them stood ahead by the stall.
+		if _nominal_ticks == _pace_read_at:
+			return
+		_pace_read_at = _nominal_ticks
 	if _pace_best.x < 0.0 or at.y > _pace_best.y:
 		_pace_best = at
 	if _nominal_ticks - _pace_window_start < PACE_WINDOW_SECONDS * float(tick_rate):
 		return
 
 	var span := _pace_best.x - _pace_from.x
-	if _pace_from.x >= 0.0 and span >= 0.5 * PACE_WINDOW_SECONDS * float(tick_rate):
+	if pace_hold:
+		_hold_pace(_pace_best)
+	elif _pace_from.x >= 0.0 and span >= 0.5 * PACE_WINDOW_SECONDS * float(tick_rate):
 		_pace_measured.append(clampf(1.0 + (_pace_best.y - _pace_from.y) / span, PACE_MIN, 2.0))
 		if _pace_measured.size() > PACE_WINDOWS:
 			_pace_measured.pop_front()
@@ -561,6 +573,15 @@ func _measure_pace(sampled: int, anchor: bool) -> void:
 	_pace_from = _pace_best
 	_pace_best = Vector2(-1.0, 0.0)
 	_pace_window_start = _nominal_ticks
+
+
+## [member pace_hold]'s step: follows [method _held_pace_median] below [constant PACE_NOMINAL], lets go at [constant PACE_RELEASE].
+func _hold_pace(best: Vector2) -> void:
+	var median := _held_pace_median(best)
+	if median < 0.0:
+		return
+	if median < PACE_NOMINAL or (_pace < 1.0 and median < PACE_RELEASE): _set_pace(median)
+	else: _set_pace(1.0)
 
 
 func _set_pace(pace: float) -> void:
@@ -738,6 +759,8 @@ func reset(start_tick: int = 0) -> void:
 	_pace_best = Vector2(-1.0, 0.0)
 	_pace_window_start = 0.0
 	_pace_measured.clear()
+	_pace_bests.clear()
+	_pace_read_at = -1.0
 
 
 func describe() -> Dictionary:

@@ -172,3 +172,28 @@ func seconds_to_ticks(seconds: float) -> int:
 
 func ticks_to_seconds(ticks: int) -> float:
 	return float(ticks) / float(tick_rate)
+
+
+## [member pace_hold]'s pace from the window quickest [param best], or -1 until there are three slopes: the median of the slopes between
+## quickests [constant PACE_HOLD_SPAN] windows or more apart (a Theil-Sen line), so a stall moving one
+## end moves a slope by its length over 4.5 s or more and the median not at all.
+func _held_pace_median(best: Vector2) -> float:
+	if best.x < 0.0:
+		return -1.0
+	_pace_bests.append(best)
+	if _pace_bests.size() > PACE_HOLD_WINDOWS:
+		_pace_bests.pop_front()
+	var min_span := 0.5 * PACE_WINDOW_SECONDS * float(tick_rate) * float(PACE_HOLD_SPAN)
+	var slopes := _pace_slopes
+	slopes.clear()
+	var count := _pace_bests.size()
+	for i in count:
+		for j in range(i + PACE_HOLD_SPAN, count):
+			var span := _pace_bests[j].x - _pace_bests[i].x
+			if span >= min_span:
+				slopes.append(clampf(1.0 + (_pace_bests[j].y - _pace_bests[i].y) / span, PACE_MIN, 2.0))
+	# Three slopes at least: as many windows as the median of three took to follow.
+	if slopes.size() < 3:
+		return -1.0
+	slopes.sort()
+	return slopes[slopes.size() >> 1]
