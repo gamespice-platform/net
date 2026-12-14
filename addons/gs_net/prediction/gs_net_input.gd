@@ -5,6 +5,8 @@ extends RefCounted
 ## One tick's input from one player. Subclass it for your game's controls. [b]Inputs, not state.[/b] A
 ## client sends what the player did — "move forward, look here, fire" — never where it ended up.
 
+static var _member_cache: Dictionary[Script, Array] = {}
+
 ## Tick this input applies to.
 var tick: int = 0
 
@@ -37,12 +39,24 @@ func _equals(_other: GSNetInput) -> bool:
 ## The default calls [code]neutralise()[/code] on each member that has one; override for plain
 ## fields, calling [code]super()[/code] first.
 func _neutralise() -> void:
-	for prop in get_property_list():
-		if not (int(prop["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE):
-			continue
-		var member: Variant = get(prop["name"])
+	for member_name: StringName in _member_names():
+		var member: Variant = get(member_name)
 		if member is Object and (member as Object).has_method(&"neutralise"):  # perf-lint: allow dynamic_call only for a silent player's input, members are the game's
 			(member as Object).call(&"neutralise")  # perf-lint: allow dynamic_call only for a silent player's input, members are the game's
+
+
+## Script-variable names of this input's script, read once per script: a silent player's input is
+## neutralised every tick, and listing the properties each time cost more than the work.
+func _member_names() -> Array[StringName]:
+	var script: Script = get_script()
+	if _member_cache.has(script):
+		return _member_cache[script]
+	var names: Array[StringName] = []  # perf-lint: allow alloc once per script, then cached
+	for prop in get_property_list():
+		if int(prop["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			names.append(StringName(prop["name"]))  # perf-lint: allow alloc once per script, then cached
+	_member_cache[script] = names
+	return names
 
 
 func write(writer: GSNetWriter) -> void:
