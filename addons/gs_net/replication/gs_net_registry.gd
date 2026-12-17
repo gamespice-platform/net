@@ -301,7 +301,7 @@ func with_tag(tag: String) -> Array[GSNetIdentity]:
 func predicted() -> Array[GSNetIdentity]:
 	var out: Array[GSNetIdentity] = []
 	for identity in all():
-		if identity.is_predicted():
+		if identity.predicted:
 			out.append(identity)
 	return out
 

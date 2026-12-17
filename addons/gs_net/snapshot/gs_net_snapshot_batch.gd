@@ -62,7 +62,7 @@ func apply(interpolator: GSNetInterpolator, reader: GSNetReader, left: int, tick
 ## Offers [param identity], just applied by the script, to the batch: held from the next snapshot on if all of it is the batch's to do.
 func hold(interpolator: GSNetInterpolator, identity: GSNetIdentity) -> void:
 	var net_id := identity.net_id
-	if _never.has(net_id) or _native.has(net_id) or identity.is_predicted():
+	if _never.has(net_id) or _native.has(net_id) or identity.predicted:
 		return
 	if not interpolator.has_track(net_id):
 		return

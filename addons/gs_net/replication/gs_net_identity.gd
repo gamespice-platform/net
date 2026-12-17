@@ -46,7 +46,10 @@ signal became_owner()
 ## Prefab id used to recreate this on clients. See [GSNetSpawner].
 @export var prefab_id: StringName = &""
 
-@export var authority: Authority = Authority.SERVER
+@export var authority: Authority = Authority.SERVER:
+	set(value):
+		authority = value
+		predicted = _compute_predicted()
 
 @export_group("Wiring")
 
@@ -85,10 +88,20 @@ var entity: Node = null
 var behaviours: Array[GSNetBehaviour] = []
 
 ## Whether this process has authority over this entity. Set by the manager at registration.
-var is_authoritative: bool = false
+var is_authoritative: bool = false:
+	set(value):
+		is_authoritative = value
+		predicted = _compute_predicted()
 
 ## Whether the local peer owns this.
-var is_owner: bool = false
+var is_owner: bool = false:
+	set(value):
+		is_owner = value
+		predicted = _compute_predicted()
+
+## [method is_predicted] kept as a field, recomputed whenever authority, is_owner or is_authoritative changes. Hot loops (the
+## interpolator, the snapshot apply, a game's per-player loops) read this instead of calling the method: one property read, no call.
+var predicted: bool = false
 
 ## Tick this entity was spawned on.
 var spawn_tick: int = 0
@@ -251,6 +264,10 @@ func should_send() -> bool:
 ## Whether the local peer predicts this entity. True for a shared-authority entity the local peer owns
 ## — the case prediction and reconciliation exist for.
 func is_predicted() -> bool:
+	return predicted
+
+
+func _compute_predicted() -> bool:
 	return authority == Authority.SHARED and is_owner and not is_authoritative
 
 

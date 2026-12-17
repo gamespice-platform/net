@@ -640,6 +640,18 @@ func _check_late_peer_id() -> void:
 	var _registered := late.registry.register(mine, 30, 0, late.config)
 	_check("a peer id set after setup reaches the registry", late.registry.local_peer_id() == 7)
 	_check("so the entity it owns is predicted", mine.is_predicted())
+	var ident: GSNetIdentity = mine
+	var was: bool = ident.predicted
+	ident.is_owner = false
+	var off_owner: bool = ident.predicted
+	ident.is_owner = true
+	ident.is_authoritative = true
+	var off_auth: bool = ident.predicted
+	ident.is_authoritative = false
+	ident.authority = GSNetIdentity.Authority.SERVER
+	var off_authority: bool = ident.predicted
+	ident.authority = GSNetIdentity.Authority.SHARED
+	_check("predicted field follows is_owner, is_authoritative and authority", was and not off_owner and not off_auth and not off_authority and ident.predicted and ident.is_predicted())
 	mine.get_parent().free()
 	remove_child(late)
 	late.free()

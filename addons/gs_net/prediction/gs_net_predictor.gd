@@ -95,7 +95,7 @@ func predict(
 		return
 
 	for identity in identities:
-		if not identity.is_predicted():
+		if not identity.predicted:
 			continue
 
 		for behaviour in identity.behaviours:
@@ -231,7 +231,7 @@ func reconcile(
 	current_tick: int,
 	tick_delta: float
 ) -> GSResult:
-	if not identity.is_predicted():
+	if not identity.predicted:
 		return GSResult.success(0)
 	_reconciled_before = _last_reconciled.get(identity.net_id, -1)
 	_last_reconciled[identity.net_id] = maxi(_reconciled_before, server_tick)

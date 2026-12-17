@@ -511,7 +511,7 @@ func apply(identity: GSNetIdentity, server_tick: float) -> void:
 
 ## [method apply]; with [param frame] at or above 0, the settled skip of [member GSNetConfig.skip_settled_interp].
 func _apply(identity: GSNetIdentity, server_tick: float, frame: int) -> void:
-	if identity == null or identity.is_predicted():
+	if identity == null or identity.predicted:
 		# A predicted entity is driven by prediction, not by interpolation. Writing
 		# interpolated state over it would fight the predictor every frame.
 		return
@@ -580,7 +580,7 @@ func apply_frame(identities: Array[GSNetIdentity], server_tick: float) -> void:
 		return
 	for identity in identities:
 		# As apply: a predicted entity is the predictor's.
-		if identity == null or identity.is_predicted():
+		if identity == null or identity.predicted:
 			continue
 		native.apply(identity.net_id, identity.behaviours, server_tick, render, elapsed, max_ticks,
 			ease_max, ease_sec)

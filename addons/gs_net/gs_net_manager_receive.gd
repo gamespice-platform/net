@@ -177,7 +177,7 @@ func _apply_entity(
 
 		# A predicted entity's state goes to reconciliation rather than being applied: applying it would
 		# undo everything predicted since.
-		if identity.is_predicted():
+		if identity.predicted:
 			# Deferred, the prediction stays in the properties until the flush: reading
 			# writes the server's (older) state into them, and anything drawn or ticked
 			# before the flush would otherwise see the entity a round trip back.
@@ -214,7 +214,7 @@ func _apply_entity(
 				if declaration.interpolate and baseline.has(declaration.property):
 					values[declaration.property] = baseline[declaration.property]
 
-	if identity.is_predicted():
+	if identity.predicted:
 		if config.reconcile_once_per_frame:
 			# The newest tick wins; `values` is the server's whole state (absent filled from
 			# what came before), so an older snapshot's has nothing the newer one lacks.
@@ -275,7 +275,7 @@ func _apply_unchanged_tail(reader: GSNetReader, tick: int) -> GSResult:
 		var identity := registry.get_identity(net_id)
 		if identity == null:
 			continue
-		if batch and not identity.is_predicted():
+		if batch and not identity.predicted:
 			# What [method _apply_entity] does for a still remote entity, minus the values it would build and push: those repeat the track's newest sample, below.
 			for behaviour in identity.behaviours:
 				behaviour.apply_unchanged(tick)
