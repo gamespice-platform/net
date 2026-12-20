@@ -134,6 +134,12 @@ static var native_submit_batch := true
 ## A jump out of an extrapolation larger than this, in metres, is a teleport and is drawn at once. 1.5 is the old limit.
 @export_range(0.0, 50.0, 0.1) var resume_ease_max: float = 6.0
 
+## A position that jumps further than this, in metres, between two snapshots of one entity is a teleport (a respawn) and is drawn at once, not glided across the gap. 0 is off.
+@export_range(0.0, 500.0, 0.5) var teleport_distance: float = 0.0
+
+## The interpolated Vector3 property [member teleport_distance] judges.
+@export var teleport_property: StringName = &"net_position"
+
 @export_group("Prediction")
 
 ## Predict locally-owned entities rather than waiting for the server. Off means a full round

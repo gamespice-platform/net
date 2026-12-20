@@ -133,6 +133,18 @@ func mirror_count() -> int:
 
 ## Records a snapshot's values for an entity.
 func push(net_id: int, tick: int, values: Dictionary) -> void:
+	if config.teleport_distance > 0.0:
+		var held := _teleports.held(config, net_id, tick, values)
+		if not held.is_empty():
+			_push_raw(net_id, tick - 1, held)
+	_push_raw(net_id, tick, values)
+
+
+## Teleport (respawn) jumps found in the stream, cut to one tick. See [GSNetTeleportCut].
+var _teleports := GSNetTeleportCut.new()
+
+
+func _push_raw(net_id: int, tick: int, values: Dictionary) -> void:
 	if _native_only:
 		_native.push(net_id, tick, values)
 		_note_timeline(tick)
@@ -655,6 +667,7 @@ func _ease_resume(track: GSNetInterpTrack, values: Dictionary, render_tick: floa
 
 func forget(net_id: int) -> void:
 	_tracks.erase(net_id)
+	_teleports.forget(net_id)
 	if snapshot_batch != null:
 		snapshot_batch.forget(net_id)
 	if _native != null:
@@ -663,6 +676,7 @@ func forget(net_id: int) -> void:
 
 func clear() -> void:
 	_tracks.clear()
+	_teleports.clear()
 	if snapshot_batch != null:
 		snapshot_batch.clear()
 	if _native != null:
@@ -682,6 +696,7 @@ func prune(live_ids: PackedInt64Array) -> void:
 	for net_id in _tracks.keys():
 		if not live.has(net_id):
 			_tracks.erase(net_id)
+			_teleports.forget(net_id)
 			if snapshot_batch != null:
 				snapshot_batch.forget(net_id)
 	if _native != null:
