@@ -85,6 +85,9 @@ static var native_submit_batch := true
 ## ([GSNetSnapshotBatch]) or in GDScript. Same final state for a hook that only copies the replicated values onto the game; false calls it on every snapshot, as before API 26.
 @export var skip_unchanged_state_applied: bool = true
 
+## Let the native snapshot batch do the movement-only [method GSNetBehaviour._net_state_applied] of a behaviour bound with [method GSNetSnapshotBatch.bind_state_mirror]; false runs every hook. Read on each snapshot.
+@export var state_mirrors: bool = true
+
 ## Draw remote entities in gs-sim's native interpolator ([code]GSSimInterpolator[/code]) when gs-sim is loaded: same values, cheaper
 ## per frame; [GSNetInterpolator]'s GDScript otherwise and always on the web. [code]GS_NET_SIM_INTERP=0[/code] or
 ## [code]--net-sim-interp=false[/code] turns it off.

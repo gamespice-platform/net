@@ -15,5 +15,6 @@ extends RefCounted
 # 32: GSNetWriter.native_pack (a writer's write_bits calls packed in one GSSimNetBits.pack call when gs-sim is installed).
 # 33: GSNetClock.pace_hold (default on: the pace from a Theil-Sen line over 10.5 s, one arrival a step, kept across an in-session anchor).
 # 34: GSNetIdentity.predicted (is_predicted as a field, kept by the authority/is_owner/is_authoritative setters; hot loops read it).
-const LEVEL := 34
+# 35: GSNetSnapshotBatch.bind_state_mirror / hooks_mirrored and GSNetConfig.state_mirrors (a remote player's movement-only _net_state_applied done natively).
+const LEVEL := 35
 const OLDEST := 1

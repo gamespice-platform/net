@@ -19,6 +19,9 @@ var _always_rows := false
 var _group_rows := false
 ## The [member GSNetConfig.skip_unchanged_state_applied] the library was last given, so a change at run time (a cvar) reaches it.
 var _skip := false
+## Whether the library has [code]bind_state_mirror[/code], and the [member GSNetConfig.state_mirrors] it was last given.
+var _mirrors := false
+var _mirrors_on := true
 
 
 ## A batch for [param interpolator] (which must draw natively), or null where it cannot run.
@@ -36,6 +39,7 @@ static func create(config: GSNetConfig, interpolator: GSNetInterpolator) -> GSNe
 	if batch._always_rows:
 		batch._skip = config.skip_unchanged_state_applied
 		batch._native.set_skip_unchanged_hooks(batch._skip)
+	batch._mirrors = batch._native.has_method(&"bind_state_mirror")
 	batch._group_rows = batch._always_rows and batch._native.has_method(&"takes_state_groups")
 	return batch
 
@@ -51,6 +55,9 @@ func apply(interpolator: GSNetInterpolator, reader: GSNetReader, left: int, tick
 	if _always_rows and interpolator.config.skip_unchanged_state_applied != _skip:
 		_skip = not _skip
 		_native.set_skip_unchanged_hooks(_skip)
+	if _mirrors and interpolator.config.state_mirrors != _mirrors_on:
+		_mirrors_on = not _mirrors_on
+		_native.set_state_mirrors(_mirrors_on)
 	var out: PackedInt64Array = _native.apply(reader._bytes, args, interpolator._native)
 	if out.size() != 2 or int(out[1]) >= left:
 		return left
@@ -113,6 +120,21 @@ func last_changed() -> PackedInt64Array:
 ## How many [code]_net_state_applied[/code] calls [member GSNetConfig.skip_unchanged_state_applied] saved in this batch.
 func hooks_skipped() -> int:
 	return _native.hooks_skipped() if _always_rows else 0
+
+
+## Has the library do [param behaviour]'s [code]_net_state_applied[/code] on a snapshot that changed only its movement (API 35), for a carrier with
+## [code]GSFpsNetSync[/code]'s properties: the packed state into [param state] (a [code]GSFpsState[/code]), [param node] placed, the tick into [param tick_prop].
+## [param guards] are [code][object, property, wanted bool][/code] rows; where one does not hold, or anything else changed, the script hook runs.
+## [param timer_scale] is [code]GSFpsNetSync.timer_scale[/code]. Lasts until the entity is forgotten or held again. False: not held, not laid out so, or an older library.
+func bind_state_mirror(behaviour: GSNetBehaviour, state: Object, node: Node3D, tick_prop: StringName, guards: Array, timer_scale: float) -> bool:
+	if not _mirrors or behaviour.identity == null:
+		return false
+	return _native.bind_state_mirror(behaviour.identity.net_id, behaviour, state, node, tick_prop, guards, timer_scale)
+
+
+## How many hooks the state mirrors did the work of in this batch.
+func hooks_mirrored() -> int:
+	return _native.hooks_mirrored() if _mirrors else 0
 
 
 func has(net_id: int) -> bool:
