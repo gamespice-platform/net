@@ -556,8 +556,8 @@ func _apply(identity: GSNetIdentity, server_tick: float, frame: int) -> void:
 	values = _ease_resume(track, values, float(server_tick) - delay_ticks())
 
 	var behaviours := identity.behaviours
-	if not _plan_fits(track, behaviours):
-		_build_plan(track, behaviours)
+	if not track.plan_fits(behaviours):
+		track.build_plan(behaviours)
 	elif frame >= 0 and track.drawn_frame == frame - 1 and not track.drawn.is_empty() and track.drawn == values:
 		track.drawn_frame = frame
 		_settled += 1
@@ -611,30 +611,6 @@ func apply_frame(identities: Array[GSNetIdentity], server_tick: float) -> void:
 			continue
 		native.apply(identity.net_id, identity.behaviours, server_tick, render, elapsed, max_ticks,
 			ease_max, ease_sec)
-
-
-## Whether [param track]'s write plan still matches [param behaviours]: a game with forty
-## replicated properties and four interpolated would otherwise walk all forty per frame.
-static func _plan_fits(track: GSNetInterpTrack, behaviours: Array[GSNetBehaviour]) -> bool:
-	if track.plan_behaviours.size() != behaviours.size():
-		return false
-	for b in range(behaviours.size()):
-		if track.plan_behaviours[b] != behaviours[b] or track.plan_sizes[b] != behaviours[b].net_vars.size():
-			return false
-	return true
-
-
-static func _build_plan(track: GSNetInterpTrack, behaviours: Array[GSNetBehaviour]) -> void:
-	track.plan_behaviours = behaviours.duplicate()
-	track.plan_sizes.resize(behaviours.size())
-	track.plan_props = []
-	for b in range(behaviours.size()):
-		track.plan_sizes[b] = behaviours[b].net_vars.size()
-		var props: Array[StringName] = []
-		for declaration in behaviours[b].net_vars:
-			if declaration.interpolate:
-				props.append(declaration.property)
-		track.plan_props.append(props)
 
 
 ## Draws [param values] with what is left of any jump out of an extrapolation added, and notes what this frame extrapolated from. Positions (Vector3, Vector2) only.

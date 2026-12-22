@@ -152,3 +152,27 @@ static func _jumps_after(rows: Array, from: int, property: StringName, cut: floa
 				return true
 		before = now
 	return false
+
+
+## Whether the write plan still matches [param behaviours]: a game with forty replicated
+## properties and four interpolated would otherwise walk all forty per frame.
+func plan_fits(behaviours: Array[GSNetBehaviour]) -> bool:
+	if plan_behaviours.size() != behaviours.size():
+		return false
+	for b in range(behaviours.size()):
+		if plan_behaviours[b] != behaviours[b] or plan_sizes[b] != behaviours[b].net_vars.size():
+			return false
+	return true
+
+
+func build_plan(behaviours: Array[GSNetBehaviour]) -> void:
+	plan_behaviours = behaviours.duplicate()
+	plan_sizes.resize(behaviours.size())
+	plan_props = []
+	for b in range(behaviours.size()):
+		plan_sizes[b] = behaviours[b].net_vars.size()
+		var props: Array[StringName] = []
+		for declaration in behaviours[b].net_vars:
+			if declaration.interpolate:
+				props.append(declaration.property)
+		plan_props.append(props)
