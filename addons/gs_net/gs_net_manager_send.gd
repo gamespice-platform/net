@@ -208,11 +208,9 @@ func _native_for_snapshot() -> Object:
 	return _native
 
 
-## Installs a snapshot core a game made itself (another library's, with the same methods as
-## [GSNetNative]'s), or with [param core] null keeps snapshots in GDScript; [param note] is what
-## [method describe_lines] shows. Sets [member GSNetConfig.native] to match, so the manager does
-## not make its own core over this one. Send records are reset only when the core changes,
-## since each path keeps its own acks.
+## Installs a snapshot core a game made itself (same methods as [GSNetNative]'s), or with [param core] null keeps snapshots
+## in GDScript; [param note] is what [method describe_lines] shows. Sets [member GSNetConfig.native] to match. Send records
+## reset only when the core changes, since each path keeps its own acks.
 func set_native_core(core: Object, note: String) -> void:
 	if config != null:
 		config.native = core != null

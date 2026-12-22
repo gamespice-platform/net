@@ -40,10 +40,9 @@ extends GSNetInterest
 
 static var _native_visibility: int = -1
 
-## Per identity (by instance id), its cluster this snapshot ([method _prepare]); empty outside a snapshot.
-## Keyed by id, not by the node: a typed Object key validates with get_script(), which a Node in the tree
-## refuses off the main thread, so every worker-thread lookup (gs_parallel interest chunks) failed, logged two
-## errors and walked the tree again.
+## Per identity (by instance id), its cluster this snapshot ([method _prepare]); empty outside a snapshot. Not keyed by the
+## node: a typed Object key validates with get_script(), which a Node in the tree refuses off the main thread, so every
+## worker-thread lookup would fail.
 var _clusters: Dictionary[int, int] = {}
 
 

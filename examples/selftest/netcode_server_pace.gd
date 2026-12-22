@@ -9,12 +9,9 @@ func _check_server_pace() -> void:
 	_check_stalled_server_pace()
 
 
-## The owner's Fatal Contact match (2026-12-12, fc-owner-lag-1): a server holding 0.856 of its
-## 66 Hz, a one-way delay wandering 9-74 ms and a client frame that stalls 60-240 ms every second or
-## two (bodies built lazily, weapon views, GC), the snapshots of a stall read on the first physics
-## step after it, before the catch-up steps. Each stall read its window's quickest arrival early by
-## the stall, the next window late; the median of three flickered 0.83 to 1.0 and at 1.0 the clock
-## ran ahead until it snapped (10 snaps in the owner's log).
+## A server holding 0.856 of its 66 Hz, a one-way delay wandering 9-74 ms and a client frame that stalls 60-240 ms every
+## second or two, the stall's snapshots read on the first physics step after it. Each stall skews two neighbouring windows:
+## a median of three flickers 0.83 to 1.0, and at 1.0 the clock runs ahead until it snaps.
 func _check_stalled_server_pace() -> void:
 	var held := _stalled_paced_run(true)
 	_check("against a server at 0.856 with a stalling client frame the clock holds its pace (%.3f, %d of %d windows in 0.84-0.87)"

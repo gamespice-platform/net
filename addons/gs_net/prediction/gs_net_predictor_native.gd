@@ -1,8 +1,7 @@
 extends RefCounted
-## gs-sim's [code]GSSimPredictor[/code] behind [GSNetPredictor]: a predicted tick, or a whole reconcile (compare, rewind,
-## replay, measure, ease), in one native call that holds the remembered ticks, the inputs and the counters. The behaviours'
-## hooks ([code]_net_apply_input[/code], [code]_net_simulate[/code], [code]_net_predicts[/code], [code]_net_state_applied[/code])
-## stay script and are called from it. Optional: without the class the script predictor runs alone. docs/native.md.
+## gs-sim's [code]GSSimPredictor[/code] behind [GSNetPredictor]: a predicted tick or a whole reconcile in one native call that
+## holds the remembered ticks, the inputs and the counters, and calls the behaviours' script hooks. Optional: without the
+## class the script predictor runs alone. docs/native.md.
 
 const CLASS := &"GSSimPredictor"
 const CHANNEL := "net.predict"

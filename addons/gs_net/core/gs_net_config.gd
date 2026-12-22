@@ -27,10 +27,9 @@ const MAX_SNAPSHOT_PARTS := 16
 ## with only bots, or a staggered phase nobody is on, sent nothing and paid for all of it. History is still recorded.
 @export var skip_idle_snapshots: bool = true
 
-## Runs the snapshot clock (interest's cache and linger, every [member GSNetVar.max_rate]) on the tick,
-## [code]tick * 1000 / tick_rate[/code] ms, instead of the wall clock. Off: a live server's linger is wall
-## time. On for a harness that drives servers by hand faster or slower than real time, or two servers
-## whose bytes are compared: on the wall clock each expired a cache at a different tick (API 28).
+## Runs the snapshot clock (interest's cache and linger, every [member GSNetVar.max_rate]) on the tick, not the wall clock.
+## Off for a live server. On for a harness that steps servers by hand, or two servers whose bytes are compared: on the
+## wall clock each expires a cache at a different tick (API 28).
 @export var snapshot_clock_from_tick: bool = false
 
 ## Whether peers in step share one dirty set per entity per snapshot ([method
@@ -93,11 +92,9 @@ static var native_submit_batch := true
 ## [code]--net-sim-interp=false[/code] turns it off.
 @export var sim_interp: bool = true
 
-## With [member sim_interp], keep a remote entity's samples only in the native interpolator (no [GSNetInterpTrack]);
-## reads go through [method GSNetInterpolator.track_samples], [method GSNetInterpolator.newest_tick] and
-## [method GSNetInterpolator.value_at]. On by default, so every game shares the native client path; a game that
-## reads [code]_tracks[/code] directly must turn it off. [member GSNetInterpolator.native_tracks_only] (the gs-game
-## [code]net_interp_tracks_only 0[/code] cvar) is the process-wide fallback to the GDScript tracks.
+## With [member sim_interp], a remote entity's samples live only in the native interpolator (no [GSNetInterpTrack]): read
+## them with [GSNetInterpolator]'s track_samples, newest_tick and value_at. A game that reads [code]_tracks[/code] turns it
+## off; [member GSNetInterpolator.native_tracks_only] (cvar [code]net_interp_tracks_only 0[/code]) does so process-wide.
 @export var sim_interp_tracks_only: bool = true
 
 ## Leave a remote entity alone for a frame when its interpolated draw equals what was written the frame before and no

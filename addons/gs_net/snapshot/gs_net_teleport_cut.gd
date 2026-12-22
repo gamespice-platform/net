@@ -1,10 +1,8 @@
 class_name GSNetTeleportCut
 extends RefCounted
-## Finds a teleport (a respawn) in the snapshot stream, for [GSNetInterpolator.push].
-##
-## A position that jumped further than [member GSNetConfig.teleport_distance] since the entity's previous sample is a teleport, not movement: it is drawn at the new
-## place from the tick before it, not glided to across the whole gap between the two snapshots (seconds of it under server lag). [method held] returns the previous
-## values to push at [code]tick - 1[/code], so both the native and the GDScript sampler see a one-tick blend; neither needs to know.
+## Finds a teleport (a respawn) in the snapshot stream, for [GSNetInterpolator.push]: a jump past [member GSNetConfig.teleport_distance]
+## since the entity's previous sample is drawn at the new place from the tick before it, not glided to across the gap.
+## [method held] returns the previous values to push at [code]tick - 1[/code], so either sampler sees a one-tick blend.
 
 ## Per entity: [tick, position] of the last sample seen.
 var _last_pos: Dictionary = {}

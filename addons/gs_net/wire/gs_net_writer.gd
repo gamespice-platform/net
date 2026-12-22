@@ -8,10 +8,9 @@ extends RefCounted
 ## multi-gigabyte allocation before anything notices.
 const MAX_BYTES := 1 << 22
 
-## GameSpice Sim's [code]GSSimNetBits[/code] (the [code]net_bits[/code] module, docs/native.md): when its library is loaded, [method write_bits] queues
-## [code](value, bits)[/code] and one native call packs the queue when the bytes are read (an input batch is over a hundred
-## fields). The same bytes to the bit; false (gs-game cvar [code]net_writer_native 0[/code]) or no library: the script loop
-## below. Read at construction.
+## With gs-sim's [code]GSSimNetBits[/code] (docs/native.md), [method write_bits] queues [code](value, bits)[/code] and one native
+## call packs the queue when the bytes are read, the same to the bit. False (gs-game cvar [code]net_writer_native 0[/code]) or
+## no library: the script loop below. Read at construction.
 static var native_pack := true
 const NATIVE_CLASS := &"GSSimNetBits"
 static var _packer: Object = null

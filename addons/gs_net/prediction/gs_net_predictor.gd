@@ -53,12 +53,9 @@ var _skipped: int = 0:
 ## for a server tick this client never remembered predicting. The first property that differed
 ## is the one counted. What says which part of a game's state the prediction gets wrong.
 var _mismatches: Dictionary = {}
-## Why there was no prediction for a server tick: [code]unpredicted[/code] the entity was not predicting
-## at its last reconcile (a dead player; not a mismatch, see [method _predicted_matches]), and the rest
-## the [code]&"(no prediction)"[/code] mismatch split: [code]repeat[/code] a tick already reconciled,
-## [code]none_kept[/code] nothing remembered for the entity at all, [code]ahead[/code] the server tick
-## is past the newest tick this client predicted, [code]forgotten[/code] older than every remembered tick
-## (acknowledged or out of the history), [code]hole[/code] between remembered ticks.
+## Why a server tick had no prediction: [code]unpredicted[/code] the entity was not predicting at its last reconcile (not a
+## mismatch, see [method _predicted_matches]); [code]repeat[/code] already reconciled; [code]none_kept[/code] nothing remembered;
+## [code]ahead[/code] past the newest predicted tick; [code]forgotten[/code] older than all remembered; [code]hole[/code] between them.
 var _no_prediction: Dictionary[StringName, int] = {}
 ## Ticks [method predict] jumped over (the clock moved forward more than one tick) and ticks it predicted
 ## again (the clock moved back), per entity summed.
@@ -197,11 +194,9 @@ func _predicted_matches(identity: GSNetIdentity, server_tick: int, values: Dicti
 	var ticks: Dictionary = _predicted.get(identity.net_id, _EMPTY)
 	var mine: Dictionary = ticks.get(server_tick, _EMPTY)
 	if mine.is_empty():
-		# [b]A player who was dead is not a misprediction.[/b] An entity that was not predicting at its last
-		# reconcile ([method GSNetBehaviour._net_predicts], a dead player) had every remembered tick past it
-		# dropped there, so the next snapshot always finds nothing; that reconcile rewinds and replays
-		# nothing. Counted under no_prediction, not as a mismatch: 518 of 524 "(no prediction)" in a 127-bot
-		# game-fatal-contact bench were this, and read as the prediction failing.
+		# A player who was dead is not a misprediction: that reconcile dropped the entity's remembered ticks
+		# ([method GSNetBehaviour._net_predicts]), so the next snapshot finds nothing, and rewinds and replays nothing.
+		# Counted under no_prediction, not as a mismatch.
 		if _note_no_prediction(identity.net_id, server_tick) != &"unpredicted":
 			_note_mismatch(&"(no prediction)")
 		return false

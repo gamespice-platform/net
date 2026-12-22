@@ -188,14 +188,9 @@ var _pace_measured: Array[float] = []
 ## [method _measure_pace]'s sorted copy of [member _pace_measured], reused.
 var _pace_sorted: Array[float] = []
 
-## On (the default, 2026-12-12): the pace is the median slope between window quickests at least
-## [constant PACE_HOLD_SPAN] windows apart over the last [constant PACE_HOLD_WINDOWS], and a new
-## anchor inside a session (the server's tick jumped) keeps the pace measured. Off: the median of
-## three window-to-window gains, back to nominal at every anchor, exactly as before. A client frame
-## that stalls reads the snapshots of the stall before its catch-up steps, so one window's quickest
-## arrival reads early by the stall and the next one's late; window to window that is about 0.17 of
-## pace a stall at 66 Hz, and against the owner's 0.856 server the median flickered between 0.83 and
-## 1.0, ran ahead at 1.0 and snapped (fc-owner-lag-1). A game binds a cvar to it.
+## On (the default): the pace is the median slope between window quickests at least [constant PACE_HOLD_SPAN] apart over
+## the last [constant PACE_HOLD_WINDOWS], and an anchor inside a session keeps it. Off: the median of three window-to-window
+## gains, nominal again at every anchor. Why (a stall skews neighbouring windows): docs/timelines.md. A game binds a cvar.
 var pace_hold: bool = true
 ## Window quickests [member pace_hold] keeps (10.5 s at 1.5 s windows).
 const PACE_HOLD_WINDOWS := 7
