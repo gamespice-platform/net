@@ -197,6 +197,9 @@ class Buffer extends RefCounted:
 	## after it on this command, so a replay starting inside the hole needs it still.
 	var _acknowledged: GSNetInput = null
 
+	## gs-sim's predictor, told of every change to the inputs while it replays from them ([GSNetPredictor]); null otherwise.
+	var mirror: Object = null
+
 	func _init(p_capacity: int = 120) -> void:
 		capacity = p_capacity
 
@@ -254,6 +257,8 @@ class Buffer extends RefCounted:
 
 		while _inputs.size() > capacity:
 			_inputs.pop_front()
+		if mirror != null:
+			mirror.push_input(input.tick, input, capacity)
 
 		return GSResult.success(true)
 
@@ -279,6 +284,8 @@ class Buffer extends RefCounted:
 			if _inputs[i].tick == tick:
 				var input := _inputs[i]
 				_inputs.remove_at(i)
+				if mirror != null:
+					mirror.take_input(tick)
 				_last_consumed_tick = maxi(_last_consumed_tick, tick)
 				return input
 			if _inputs[i].tick > tick:
@@ -320,6 +327,8 @@ class Buffer extends RefCounted:
 		while not _inputs.is_empty() and _inputs[0].tick <= tick:
 			_acknowledged = _inputs.pop_front()
 			removed += 1
+		if mirror != null and removed > 0:
+			mirror.acknowledge_inputs(tick)
 		return removed
 
 	## Records that a tick had no input available. The server repeats the last input rather than
@@ -342,6 +351,8 @@ class Buffer extends RefCounted:
 
 	func clear() -> void:
 		_inputs.clear()
+		if mirror != null:
+			mirror.clear_inputs()
 		_acknowledged = null
 		_last_consumed_tick = -1
 		_newest_tick = -1

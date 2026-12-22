@@ -206,6 +206,11 @@ static var native_submit_batch := true
 ## rather than by its length (docs/prediction.md, "Blackouts"). 0 never holds.
 @export_range(0.0, 5.0, 0.05) var prediction_hold_sec: float = 0.5
 
+## Prediction and reconciliation in gs-sim's [code]GSSimPredictor[/code] when it is loaded: the remembered ticks, the replay
+## loop, the corrections and the counters, with the same results. Off, or without the class, [GSNetPredictor] does it. Read at
+## its first tick; set it before connecting. docs/native.md.
+@export var native_predict: bool = true
+
 @export_group("Lag compensation")
 
 ## Rewind the world to a client's view when validating its actions. What makes hit registration feel

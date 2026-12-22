@@ -437,7 +437,7 @@ func client_tick(tick: int) -> void:
 
 	flush_reconcile()
 	var started := Time.get_ticks_usec()
-	predictor.predict(registry.all(), tick, clock.tick_duration())
+	predictor.predict(registry.predicted(), tick, clock.tick_duration())
 	_perf_predict_usec += Time.get_ticks_usec() - started
 	_perf_client_ticks += 1
 
@@ -461,7 +461,7 @@ func predict_tick(tick: int, input: GSNetInput = null) -> void:
 			and tick - _snapshot_heard_tick > _hold_ticks(config.prediction_hold_sec):
 		predicted = input.neutralised(input.tick)
 		_held_ticks += 1
-	predictor.predict(registry.all(), tick, clock.tick_duration(), predicted)
+	predictor.predict(registry.predicted(), tick, clock.tick_duration(), predicted)
 	_perf_predict_usec += Time.get_ticks_usec() - started
 	_perf_client_ticks += 1
 

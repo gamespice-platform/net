@@ -11,6 +11,12 @@ const _EMPTY := {}
 
 var config: GSNetConfig
 
+const _Native := preload("gs_net_predictor_native.gd")
+## gs-sim's predictor, when it runs this one's state and loop ([member GSNetConfig.native_predict]); null for the script below.
+## Chosen once, at the first tick or reconcile: the two never share an entity's history.
+var _native: _Native
+var _chosen := false
+
 ## net_id -> {offset: Vector3, at_ms: int}
 ##
 ## Outstanding visual corrections being eased out.
@@ -19,13 +25,29 @@ var _corrections: Dictionary[int, Dictionary] = {}
 ## When 0 or more, the clock easing reads, in milliseconds, instead of the wall clock (tests freeze it).
 var fixed_now_ms: int = -1
 
-var _replays: int = 0
-var _corrections_applied: int = 0
-var _snaps: int = 0
+var _replays: int = 0:
+	get:
+		return _replays if _native == null else _native._native.replays()
+var _corrections_applied: int = 0:
+	get:
+		return _corrections_applied if _native == null else _native._native.corrections()
+var _snaps: int = 0:
+	get:
+		return _snaps if _native == null else _native._native.snaps()
 var _worst_snap: float = 0.0
-var _last_replay_ticks: int = 0
-var _worst_error: float = 0.0
-var _skipped: int = 0
+var _last_replay_ticks: int = 0:
+	get:
+		return _last_replay_ticks if _native == null else _native._native.last_replay_ticks()
+var _worst_error: float = 0.0:
+	get:
+		return _worst_error if _native == null else _native._native.worst_error()
+	set(value):
+		_worst_error = value
+		if _native != null:
+			_native._native.set_worst_error(value)
+var _skipped: int = 0:
+	get:
+		return _skipped if _native == null else _native._native.skipped()
 
 ## Why a reconcile could not be skipped: property name -> count, plus [code]&"(no prediction)"[/code]
 ## for a server tick this client never remembered predicting. The first property that differed
@@ -83,6 +105,14 @@ func _init(p_config: GSNetConfig) -> void:
 	config = p_config
 
 
+## Whether gs-sim's predictor runs this one, choosing on the first call.
+func _uses_native() -> bool:
+	if not _chosen:
+		_chosen = true
+		_native = _Native.create(config)
+	return _native != null
+
+
 ## Simulates one tick for every predicted entity. Called on the client each tick, after the input for
 ## that tick has been recorded.
 func predict(
@@ -92,6 +122,9 @@ func predict(
 	input: GSNetInput = null
 ) -> void:
 	if not config.enable_prediction:
+		return
+	if _uses_native():
+		_native.predict(config, identities, tick, delta, input)
 		return
 
 	for identity in identities:
@@ -114,6 +147,9 @@ func predict(
 
 ## Keeps what [param tick] produced for [param identity], when replays may be skipped.
 func _remember(identity: GSNetIdentity, tick: int) -> void:
+	if _uses_native():
+		_native.remember(config, identity, tick)
+		return
 	if not config.skip_matching_replays or not config.reconcile_once_per_frame:
 		return
 	var ticks: Dictionary = _predicted.get(identity.net_id, _EMPTY)
@@ -233,6 +269,10 @@ func reconcile(
 ) -> GSResult:
 	if not identity.predicted:
 		return GSResult.success(0)
+	if _uses_native():
+		return GSResult.success(_native.reconcile(
+			config, identity, server_tick, authoritative_values, input_buffer, current_tick, tick_delta, fixed_now_ms
+		))
 	_reconciled_before = _last_reconciled.get(identity.net_id, -1)
 	_last_reconciled[identity.net_id] = maxi(_reconciled_before, server_tick)
 
@@ -429,6 +469,8 @@ func _begin_correction(
 ## The visual offset for an entity, decaying toward zero. A renderer adds this to the entity's
 ## position.
 func visual_offset(net_id: int) -> Vector3:
+	if _native != null:
+		return _native._native.visual_offset(net_id, fixed_now_ms)
 	if not _corrections.has(net_id):
 		return Vector3.ZERO
 
@@ -452,6 +494,8 @@ func _now_ms() -> int:
 
 
 func has_pending_correction(net_id: int) -> bool:
+	if _native != null:
+		return _native._native.has_correction(net_id)
 	return _corrections.has(net_id)
 
 
@@ -474,6 +518,8 @@ static func _visual_error(before: Dictionary, after: Dictionary) -> float:
 
 
 func clear() -> void:
+	if _native != null:
+		_native._native.clear()
 	_corrections.clear()
 	_was_predicting.clear()
 	_predicted.clear()
@@ -481,6 +527,8 @@ func clear() -> void:
 
 
 func forget(net_id: int) -> void:
+	if _native != null:
+		_native._native.forget(net_id)
 	_corrections.erase(net_id)
 	_was_predicting.erase(net_id)
 	_predicted.erase(net_id)
@@ -502,6 +550,8 @@ func correction_rate() -> float:
 
 
 func describe() -> Dictionary:
+	if _native != null:
+		return _native.describe(config, correction_rate())
 	return {
 		"enabled": config.enable_prediction,
 		"replays": _replays,

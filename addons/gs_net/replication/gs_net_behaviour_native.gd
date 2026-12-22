@@ -54,7 +54,7 @@ func _native_direct_reads() -> bool:
 ## one is not a GDScript (it cannot be told). False lets a snapshot apply skip the call to the inherited no-op; worked out once.
 func listens_state_applied() -> bool:
 	if _listens_state_applied < 0:
-		_listens_state_applied = 1 if _overrides_state_applied() else 0
+		_listens_state_applied = 1 if _overrides(&"_net_state_applied") else 0
 	return _listens_state_applied == 1
 
 
@@ -72,7 +72,14 @@ func _calls_state_applied(rewind: bool) -> bool:
 var _listens_state_applied := -1
 
 
-func _overrides_state_applied() -> bool:
+## Whether gs-sim's predictor may set this behaviour's properties itself on a rewind: [member GSNetBehaviour.batch_writes]
+## is on and no script overrides [method GSNetBehaviour._net_write_property].
+func _native_direct_writes() -> bool:
+	return batch_writes and not _overrides(&"_net_write_property")
+
+
+## Whether a script down to [GSNetBehaviour] overrides [param method_name], or one is not a GDScript (it cannot be told).
+func _overrides(method_name: StringName) -> bool:
 	var script := get_script() as Script
 	if script == null:
 		return true
@@ -81,7 +88,7 @@ func _overrides_state_applied() -> bool:
 		if not base is GDScript:
 			return true
 		base = base.get_base_script()
-	return base == null or _method_count(script, &"_net_state_applied") > _method_count(base, &"_net_state_applied")
+	return base == null or _method_count(script, method_name) > _method_count(base, method_name)
 
 
 static func _method_count(script: Script, method_name: StringName) -> int:

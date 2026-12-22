@@ -29,6 +29,12 @@ var _all_dirty := true
 ## Rises whenever [member _by_id] changes, so a walk can tell in one read that nothing left the table under it.
 var _changes := 0
 
+const _Statics := preload("gs_net_behaviour_statics.gd")
+## [method predicted]'s list, and the [member _changes] and predicted version it was built at.
+var _predicted: Array[GSNetIdentity] = []
+var _predicted_at := -1
+var _predicted_version := -1
+
 ## peer_id -> Array[int] of net_ids they own.
 var _by_owner: Dictionary = {}
 
@@ -305,12 +311,25 @@ func with_tag(tag: String) -> Array[GSNetIdentity]:
 	return out
 
 
-## Entities the local peer predicts.
+## Entities the local peer predicts. The same array until one is added, freed or changes [member GSNetIdentity.predicted]:
+## read it, do not change it.
 func predicted() -> Array[GSNetIdentity]:
+	if not _all_dirty and _predicted_at == _changes and _predicted_version == _Statics.predicted_version:
+		var whole := true
+		for i in _predicted.size():
+			var held: Variant = _predicted[i]
+			if not is_instance_valid(held):
+				whole = false
+				break
+		if whole:
+			return _predicted
 	var out: Array[GSNetIdentity] = []
 	for identity in all():
 		if identity.predicted:
 			out.append(identity)
+	_predicted = out
+	_predicted_at = _changes
+	_predicted_version = _Statics.predicted_version
 	return out
 
 

@@ -21,6 +21,8 @@ enum Authority {
 	SHARED,
 }
 
+const _Statics := preload("gs_net_behaviour_statics.gd")
+
 ## Emitted on every peer once the entity is registered and its id is known.
 signal net_spawned(net_id: int)
 
@@ -101,7 +103,11 @@ var is_owner: bool = false:
 
 ## [method is_predicted] kept as a field, recomputed whenever authority, is_owner or is_authoritative changes. Hot loops (the
 ## interpolator, the snapshot apply, a game's per-player loops) read this instead of calling the method: one property read, no call.
-var predicted: bool = false
+var predicted: bool = false:
+	set(value):
+		if value != predicted:
+			predicted = value
+			_Statics.predicted_version += 1
 
 ## Tick this entity was spawned on.
 var spawn_tick: int = 0
@@ -142,6 +148,7 @@ func _collect_behaviours() -> void:
 
 	for behaviour in behaviours:
 		behaviour.identity = self
+	_Statics.layout_version += 1
 
 
 ## How many behaviours one entity may carry. Private: the width is the wire's.

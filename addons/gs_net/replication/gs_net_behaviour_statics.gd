@@ -8,3 +8,7 @@ static var by_script_id: Dictionary = {}
 static var no_set: Array = []
 ## Backs [member GSNetBehaviour.native_encode_shortcuts].
 static var native_encode_shortcuts := true
+## Moves when any behaviour's declarations or any entity's behaviours are collected again: what a native copy of them compares.
+static var layout_version := 0
+## Moves when any [member GSNetIdentity.predicted] changes: what [method GSNetRegistry.predicted] keeps its list by.
+static var predicted_version := 0

@@ -177,6 +177,7 @@ func _bind(config: GSNetConfig) -> void:
 
 	_registered = true
 	_sim_codec = GSNetSimCodec.create(net_vars, config)
+	_Statics.layout_version += 1
 
 	# A behaviour that declares nothing is legal — it may exist only for
 	# _net_simulate — but it is also what a forgotten _register_net_vars looks like.

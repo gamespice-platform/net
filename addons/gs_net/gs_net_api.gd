@@ -18,5 +18,6 @@ extends RefCounted
 # 35: GSNetSnapshotBatch.bind_state_mirror / hooks_mirrored and GSNetConfig.state_mirrors (a remote player's movement-only _net_state_applied done natively).
 # 36: GSNetInterpolator.drawn_at / keeps_draws and GSNetConfig.lean_interp (gs-sim draws a frame without asking the scripts for their behaviours).
 # 37: GSNetInterpolator.near_ids (which entities can stand near a point, so a caller tests only those).
-const LEVEL := 37
+# 38: GSNetConfig.native_predict (GSSimPredictor holds the prediction: a tick or a reconcile in one call) and a kept GSNetRegistry.predicted().
+const LEVEL := 38
 const OLDEST := 1
