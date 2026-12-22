@@ -26,6 +26,9 @@ var _by_id: Dictionary = {}
 var _all: Array[GSNetIdentity] = []
 var _all_dirty := true
 
+## Rises whenever [member _by_id] changes, so a walk can tell in one read that nothing left the table under it.
+var _changes := 0
+
 ## peer_id -> Array[int] of net_ids they own.
 var _by_owner: Dictionary = {}
 
@@ -54,6 +57,11 @@ func local_peer_id() -> int:
 
 func is_authority() -> bool:
 	return _is_authority
+
+
+func _table_changed() -> void:
+	_all_dirty = true
+	_changes += 1
 
 
 ## Allocates the next id. Authority only.
@@ -113,7 +121,7 @@ func register(
 		_next_id = assigned + 1
 
 	_by_id[assigned] = identity
-	_all_dirty = true
+	_table_changed()
 
 	if not _by_owner.has(identity.owner_peer_id):
 		_by_owner[identity.owner_peer_id] = []
@@ -143,7 +151,7 @@ func unregister(net_id: int) -> GSResult:
 
 	if not is_instance_valid(stored):
 		_by_id.erase(net_id)
-		_all_dirty = true
+		_table_changed()
 		for owner_id in _by_owner:
 			(_by_owner[owner_id] as Array).erase(net_id)
 		_remember_removed(net_id)
@@ -153,7 +161,7 @@ func unregister(net_id: int) -> GSResult:
 	var identity: GSNetIdentity = stored
 
 	_by_id.erase(net_id)
-	_all_dirty = true
+	_table_changed()
 
 	if _by_owner.has(identity.owner_peer_id):
 		(_by_owner[identity.owner_peer_id] as Array).erase(net_id)
@@ -216,7 +224,7 @@ func get_identity(net_id: int) -> GSNetIdentity:
 	# reference. Cleaning up here keeps a missed despawn from becoming a crash.
 	if identity != null and not is_instance_valid(identity):
 		_by_id.erase(net_id)
-		_all_dirty = true
+		_table_changed()
 		return null
 	return identity
 
@@ -253,7 +261,7 @@ func all() -> Array[GSNetIdentity]:
 
 	for net_id in stale:
 		_by_id.erase(net_id)
-		_all_dirty = true
+		_table_changed()
 		GSLog.debug(CHANNEL, "dropped an entity that was freed without being unregistered", {
 			"net_id": net_id,
 		})
@@ -333,7 +341,7 @@ func clear() -> void:
 	for net_id in _by_id.keys():
 		unregister(net_id)
 	_by_id.clear()
-	_all_dirty = true
+	_table_changed()
 	_by_owner.clear()
 	_recently_removed.clear()
 

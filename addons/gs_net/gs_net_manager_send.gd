@@ -29,11 +29,16 @@ func _send_snapshots(
 	# Before [method GSNetInterest._prepare], which reads positions too (a grid indexes
 	# them): from here to the thaw every interest question is about one instant. Inline too:
 	# a transform read per entity per peer was a third of a 100-player snapshot's interest.
-	for identity in identities:
-		identity.freeze_position()
+	# A core that ranks interest and reads positions itself is the only reader: it takes them
+	# once in begin_snapshot, and none of the three script walks below is needed.
+	var core_positions := _core_reads_positions(native)
+	if not core_positions:
+		for identity in identities:
+			identity.freeze_position()
 
 	interest._prepare(identities, context)
-	interest.index_snapshot(identities)
+	if not core_positions:
+		interest.index_snapshot(identities)
 	var phase_at := Time.get_ticks_usec()
 	_ph_prepare_usec += phase_at - prep_started
 	_ph_snapshots += 1
@@ -105,9 +110,10 @@ func _send_snapshots(
 			for behaviour in identity.behaviours:
 				behaviour.end_snapshot_reads()
 
-	interest.index_snapshot([])
-	for identity in identities:
-		identity.thaw_position()
+	if not core_positions:
+		interest.index_snapshot([])
+		for identity in identities:
+			identity.thaw_position()
 	if pooled or native != null:
 		for identity in _late_frozen:
 			if is_instance_valid(identity):
@@ -117,6 +123,19 @@ func _send_snapshots(
 	budget.snapshot_now_ms = -1
 
 	snapshot_sent.emit(tick, sent_to)
+
+
+## Whether the native core works out interest itself for this snapshot.
+func _core_ranks_interest() -> bool:
+	return config.native_interest and send_fn.is_valid() and interest.native_interest_ok()
+
+
+## Whether [param core] takes every identity's position from its entity, so none is frozen for it:
+## gs-sim's [code]GSSimNetCore[/code] with the interest in it and [member GSNetConfig.native_reads] on.
+func _core_reads_positions(core: Object) -> bool:
+	if core == null or config.native_reads == 0 or not _core_ranks_interest():
+		return false
+	return core.has_method(&"reads_positions")  # perf-lint: allow dynamic_call twice a snapshot, never per entity
 
 
 ## Whether any peer gets this snapshot: one at all, or, staggered, one on [param phase].
@@ -234,7 +253,7 @@ func _send_snapshots_native(
 ) -> int:
 	var oldest_pending: int = tick - config.ack_window_snapshots * config.ticks_per_snapshot()
 	# Before begin_snapshot, which reads each identity's interest fields once.
-	var core_interest := config.native_interest and send_fn.is_valid() and interest.native_interest_ok()
+	var core_interest := _core_ranks_interest()
 	var interest_cfg := interest.native_config(config) if core_interest else {}
 	if config.native_interest and send_fn.is_valid() and not core_interest and not _interest_fallback_logged:
 		_interest_fallback_logged = true
@@ -246,7 +265,7 @@ func _send_snapshots_native(
 	var begin_at := Time.get_ticks_usec()
 	core.begin_snapshot(identities, PackedInt64Array([
 		tick, int(context["now_ms"]), config.mtu, oldest_pending, workers,
-		GSNetIdentity.Authority.SHARED, config.native_reads,
+		GSNetIdentity.Authority.SHARED, config.native_reads, 1 if _core_reads_positions(core) else 0,
 	]))
 	_ph_begin_usec += Time.get_ticks_usec() - begin_at
 	var jobs: Array[SnapshotJob] = []

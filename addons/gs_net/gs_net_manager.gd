@@ -315,6 +315,7 @@ func server_tick(tick: int) -> void:
 		clock.tick = maxi(clock.tick, tick)
 
 	var identities := registry.all()
+	var table := registry._changes
 
 	var input_started := Time.get_ticks_usec()
 	for peer_id in _peers:
@@ -345,7 +346,7 @@ func server_tick(tick: int) -> void:
 	# after clients were told they were gone (history.md 30).
 	var changed := false
 	for identity in identities:
-		if registry.get_identity(identity.net_id) != identity:
+		if registry._changes != table and registry.get_identity(identity.net_id) != identity:
 			changed = true
 			continue
 		if not identity.can_simulate():
@@ -355,7 +356,7 @@ func server_tick(tick: int) -> void:
 
 	var check_started := Time.get_ticks_usec()
 	for identity in identities:
-		if changed:
+		if changed or registry._changes == table:
 			break
 		changed = registry.get_identity(identity.net_id) != identity
 	if changed:
