@@ -16,5 +16,6 @@ extends RefCounted
 # 33: GSNetClock.pace_hold (default on: the pace from a Theil-Sen line over 10.5 s, one arrival a step, kept across an in-session anchor).
 # 34: GSNetIdentity.predicted (is_predicted as a field, kept by the authority/is_owner/is_authoritative setters; hot loops read it).
 # 35: GSNetSnapshotBatch.bind_state_mirror / hooks_mirrored and GSNetConfig.state_mirrors (a remote player's movement-only _net_state_applied done natively).
-const LEVEL := 35
+# 36: GSNetInterpolator.drawn_at / keeps_draws and GSNetConfig.lean_interp (gs-sim draws a frame without asking the scripts for their behaviours).
+const LEVEL := 36
 const OLDEST := 1

@@ -81,6 +81,8 @@ var _native_only := false
 var _native_all := false
 ## Whether the library repeats a sample in place ([code]push_repeat[/code]); an older build is handed the values.
 var _native_repeat := false
+## Whether the library keeps each draw for [method drawn_at].
+var _native_drawn := false
 ## The whole-snapshot native decode ([GSNetSnapshotBatch]), or null.
 var snapshot_batch: GSNetSnapshotBatch = null
 
@@ -100,12 +102,25 @@ func _init(p_config: GSNetConfig) -> void:
 		_native_only = config.sim_interp_tracks_only and native_tracks_only and _native_repeat and ClassDB.class_has_method(NATIVE_CLASS, &"samples")
 		if config.skip_settled_interp and ClassDB.class_has_method(NATIVE_CLASS, &"set_settled_skip"):
 			_native.set_settled_skip(true)
+		if config.lean_interp and ClassDB.class_has_method(NATIVE_CLASS, &"set_lean"):
+			_native.set_lean(true)
+			_native_drawn = _native_all and ClassDB.class_has_method(NATIVE_CLASS, &"drawn_at")
 		snapshot_batch = GSNetSnapshotBatch.create(config, self)
 
 
 ## Whether [method apply] draws in GameSpice Sim's library.
 func is_native() -> bool:
 	return _native != null
+
+
+## Whether [method drawn_at] answers: gs-sim draws, with [member GSNetConfig.lean_interp] on.
+func keeps_draws() -> bool:
+	return _native_drawn
+
+
+## What the latest [method apply_frame] drew for [param property] of [param net_id], whatever snapshot came since; null when it drew none, or without [method keeps_draws].
+func drawn_at(net_id: int, property: StringName) -> Variant:
+	return _native.drawn_at(net_id, property) if _native_drawn else null
 
 
 ## Hands a copy-only [method GSNetBehaviour._net_interpolated] to GameSpice Sim: each frame, inside [method apply_frame], every [param pairs] entry (behaviour -> state property) is copied onto the
