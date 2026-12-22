@@ -123,6 +123,11 @@ func drawn_at(net_id: int, property: StringName) -> Variant:
 	return _native.drawn_at(net_id, property) if _native_drawn else null
 
 
+## Indices into [param net_ids], ascending, of the entities whose position [param property] can be within [param reach_sq] of [param at] (last draw or a newest sample; an unknown id always is): the caller tests those. Null without [method keeps_draws] or on an older library.
+func near_ids(net_ids: PackedInt64Array, property: StringName, at: Vector3, reach_sq: float) -> Variant:
+	return _native.near_ids(net_ids, property, at, reach_sq) if _native_drawn and _native.has_method(&"near_ids") else null
+
+
 ## Hands a copy-only [method GSNetBehaviour._net_interpolated] to GameSpice Sim: each frame, inside [method apply_frame], every [param pairs] entry (behaviour -> state property) is copied onto the
 ## object [param node] reaches through [param chain] (empty: the node), then [code]node.global_position[/code] is set to its [param position]; the hook is not called, nor anything once [param node] is freed.
 ## False (the hook stays) without a library that can. Never call it from inside the hook (the library is mid-apply there and panics on re-entry): defer it.

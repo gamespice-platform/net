@@ -17,5 +17,6 @@ extends RefCounted
 # 34: GSNetIdentity.predicted (is_predicted as a field, kept by the authority/is_owner/is_authoritative setters; hot loops read it).
 # 35: GSNetSnapshotBatch.bind_state_mirror / hooks_mirrored and GSNetConfig.state_mirrors (a remote player's movement-only _net_state_applied done natively).
 # 36: GSNetInterpolator.drawn_at / keeps_draws and GSNetConfig.lean_interp (gs-sim draws a frame without asking the scripts for their behaviours).
-const LEVEL := 36
+# 37: GSNetInterpolator.near_ids (which entities can stand near a point, so a caller tests only those).
+const LEVEL := 37
 const OLDEST := 1

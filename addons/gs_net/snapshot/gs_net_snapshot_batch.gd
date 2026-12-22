@@ -122,10 +122,9 @@ func hooks_skipped() -> int:
 	return _native.hooks_skipped() if _always_rows else 0
 
 
-## Has the library do [param behaviour]'s [code]_net_state_applied[/code] on a snapshot that changed only its movement (API 35), for a carrier with
-## [code]GSFpsNetSync[/code]'s properties: the packed state into [param state] (a [code]GSFpsState[/code]), [param node] placed, the tick into [param tick_prop].
-## [param guards] are [code][object, property, wanted bool][/code] rows; where one does not hold, or anything else changed, the script hook runs.
-## [param timer_scale] is [code]GSFpsNetSync.timer_scale[/code]. Lasts until the entity is forgotten or held again. False: not held, not laid out so, or an older library.
+## Has the library do [param behaviour]'s [code]_net_state_applied[/code] on a snapshot that changed only its movement (API 35), for a carrier with [code]GSFpsNetSync[/code]'s properties and [param timer_scale]: the packed state into [param state] (a [code]GSFpsState[/code]), [param node] placed, the tick into [param tick_prop].
+## [param guards] are [code][object, property, wanted bool][/code] rows; where one does not hold, or anything else changed, the script hook runs. Lasts until the entity is forgotten or held again.
+## False: not held, not laid out so, or an older library.
 func bind_state_mirror(behaviour: GSNetBehaviour, state: Object, node: Node3D, tick_prop: StringName, guards: Array, timer_scale: float) -> bool:
 	if not _mirrors or behaviour.identity == null:
 		return false
