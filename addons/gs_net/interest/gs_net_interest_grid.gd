@@ -22,9 +22,9 @@ extends GSNetInterest
 var _cells: Dictionary[int, Array] = {}
 var _indexed_count: int = 0
 
-## Uses the native cell index (gs-sim's GSSimInterestGrid, same candidates in the same order) when true. Off by default: it is main-thread only, so the grid stops being thread-safe while it runs, and it measured 1.2-1.3x on prepare plus queries.
-## It is only used when the extension carries it; a web export never does and runs the script index.
-@export var native: bool = false
+## Uses the native cell index (gs-sim's GSSimInterestGrid, same candidates in the same order), which measured 1.2-1.3x on prepare plus queries.
+## Without the extension (a web export never carries it) the script index runs. Read when [method _prepare] runs.
+@export var native: bool = true
 
 var _index: RefCounted = null
 var _slots: Array[GSNetIdentity] = []
@@ -178,7 +178,7 @@ func describe() -> Dictionary:
 
 
 ## Thread-safe as itself, not as a subclass: see [method GSNetInterest.is_thread_safe].
-## Not while the native index is in use: an extension object is only touched from the main thread.
-## Reads only frozen positions, the identities' fields and its own exports, and [member _cells], built on the main thread by [method _prepare].
+## Reads only frozen positions, the identities' fields, its own exports and the index ([member _cells], or the native one: its `query` changes
+## nothing, so workers share it), built on the main thread by [method _prepare].
 func is_thread_safe() -> bool:
-	return _index == null and (get_script() as Script).get_global_name() == &"GSNetInterestGrid"
+	return (get_script() as Script).get_global_name() == &"GSNetInterestGrid"
