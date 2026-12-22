@@ -133,6 +133,11 @@ func view_targets(net_ids: PackedInt64Array, bodies: PackedVector3Array, feet: P
 	return _native.view_targets(net_ids, bodies, feet, property, eye, aim, shot) if _native_drawn and _native.has_method(&"view_targets") else null
 
 
+## [method view_targets] over the living players of [param roster], a gs-sim `GSSimViewRoster` the caller writes when one joins, leaves, dies or comes back. Null without [method keeps_draws] or on an older library.
+func view_roster_targets(roster: Object, property: StringName, eye: Vector3, aim: Vector3, shot: PackedFloat64Array) -> Variant:
+	return _native.view_roster_targets(roster, property, eye, aim, shot) if _native_drawn and _native.has_method(&"view_roster_targets") else null
+
+
 ## Hands a copy-only [method GSNetBehaviour._net_interpolated] to GameSpice Sim: each frame, inside [method apply_frame], every [param pairs] entry (behaviour -> state property) is copied onto the
 ## object [param node] reaches through [param chain] (empty: the node), then [code]node.global_position[/code] is set to its [param position]; the hook is not called, nor anything once [param node] is freed.
 ## False (the hook stays) without a library that can. Never call it from inside the hook (the library is mid-apply there and panics on re-entry): defer it.
@@ -151,9 +156,7 @@ func unbind_mirror(behaviour: GSNetBehaviour) -> void:
 
 ## Behaviours [method bind_mirror] bound (0 without the library).
 func mirror_count() -> int:
-	if _native == null or not ClassDB.class_has_method(NATIVE_CLASS, &"mirror_count"):
-		return 0
-	return _native.mirror_count()
+	return _native.mirror_count() if _native != null and ClassDB.class_has_method(NATIVE_CLASS, &"mirror_count") else 0
 
 
 ## Records a snapshot's values for an entity.
@@ -223,7 +226,6 @@ func _note_timeline(tick: int) -> void:
 
 
 ## Notes that a snapshot arrived, for the adaptive buffer.
-##
 ## Once per snapshot, not per entity: what is measured is how regularly packets land.
 func note_arrival() -> void:
 	var now := Time.get_ticks_msec()
@@ -248,7 +250,6 @@ func note_arrival() -> void:
 
 
 ## Notes how late the snapshot for [param tick] arrived: [param received_tick] is the clock's receive timeline once it has seen it ([method GSNetClock.received_tick]), so this is the time the packet spent over the quickest, in ticks.
-##
 ## The buffer must cover the interval, plus how late packets are, plus one more interval when one goes missing; sizing from arrival gaps alone fell about a third short.
 func note_lateness(tick: int, received_tick: int) -> void:
 	_late_fed = true
@@ -288,7 +289,6 @@ func advance(elapsed_sec: float) -> void:
 
 
 ## Grows the buffer quickly and shrinks it slowly.
-##
 ## Asymmetric on purpose: growing late is a visible stall, shrinking late is slightly more latency.
 func _adapt() -> void:
 	# Lateness alone is enough to size it; the gap estimate needs two arrivals.
