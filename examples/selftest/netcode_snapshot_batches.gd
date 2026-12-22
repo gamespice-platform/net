@@ -7,6 +7,7 @@ var _skipped_checks := 0
 
 
 func _test_snapshot_batches() -> void:
+	_test_read_fields()
 	_unchanged_batch_parity()
 	_snapshot_batch_parity()
 	_hook_skip_parity()
@@ -299,3 +300,74 @@ func _native_predict_step(host: GSNetManager, guests: Array[GSNetManager], s: in
 	copy.move = move if s % 16 != 0 else Vector2(-1.0, 0.0)
 	var _q := host.input_buffer_for(2).push(copy)
 	host.server_tick(s)
+
+
+## [b]A body read by its layout is what the single reads give.[/b] Every kind [method GSNetReader.read_fields] has, whole and cut at every byte,
+## in script and in gs-sim.
+func _test_read_fields() -> void:
+	const F := GSNetReader.Field
+	var layout := PackedFloat64Array([
+		F.UINT, 12, 0, 0, F.BOOL, 0, 0, 0, F.VARINT, 0, -1, 0, F.SVARINT, 0, 0, 0,
+		F.FLOAT_RANGE, 8, 0, 63.75, F.FLOAT32, 0, 0, 0, F.VEC3_RANGE, 20, -4096, 4096, F.VEC3_F32, 0, 0, 0,
+		F.STRING, 32, 0, 0, F.ANGLE, 12, 0, 0, F.QUATERNION, 9, 0, 0,
+		F.LIST, 2, 8, 0, F.VARINT, 0, 0, 0, F.SVARINT, 0, 0, 0,
+		F.MAP, 0, 8, 0, F.STRING, 16, 0, 0, F.FLOAT32, 0, 0, 0,
+		F.OPTIONAL, 8, 0, 0, F.VARINT, 0, 0, 0,
+	])
+	var names := PackedStringArray([
+		"uint", "bool", "varint", "svarint", "range", "f32", "vec3", "vec3_f32", "string", "angle", "quat",
+		"list", "a", "b", "map", "key", "value", "", "tail",
+	])
+	var w := GSNetWriter.new()
+	w.write_uint(3001, 12)
+	w.write_bool(true)
+	w.write_varint(701)
+	w.write_svarint(-90)
+	w.write_float_range(12.5, 0.0, 63.75, 8)
+	w.write_float32(0.1)
+	w.write_vector3_range(Vector3(1.25, -300.5, 4000.0), -4096.0, 4096.0, 20)
+	for v: float in [1.5, -2.25, 1000.125]:
+		w.write_float32(v)
+	w.write_string("h\u00e9llo", 32)
+	w.write_angle(123.4, 12)
+	w.write_quaternion(Quaternion(Vector3.UP, 0.7), 9)
+	w.write_varint(2)
+	for v: int in [5, 6]:
+		w.write_varint(v)
+		w.write_svarint(-v)
+	w.write_varint(1)
+	w.write_string("rule", 16)
+	w.write_float32(2.5)
+	w.write_varint(77)
+	var bytes := w.to_bytes()
+
+	var single := GSNetReader.new(bytes)
+	var expected := {
+		"uint": single.read_uint(12), "bool": single.read_bool(), "varint": single.read_varint() - 1, "svarint": single.read_svarint(),
+		"range": single.read_float_range(0.0, 63.75, 8), "f32": single.read_float32(),
+		"vec3": single.read_vector3_range(-4096.0, 4096.0, 20),
+		"vec3_f32": Vector3(single.read_float32(), single.read_float32(), single.read_float32()),
+		"string": single.read_string(32), "angle": single.read_angle(12), "quat": single.read_quaternion(9),
+		"list": [{"a": 5, "b": -5}, {"a": 6, "b": -6}], "map": {"rule": 2.5}, "tail": 77, "ok": true,
+	}
+	var was := GSNetReader.native_unpack
+	GSNetReader.native_unpack = false
+	var script := GSNetReader.new(bytes)
+	_check("read_fields gives what the single reads give", script.read_fields(layout, names) == expected and script.ok())
+	var cuts: Array[bool] = []
+	for size in bytes.size():
+		cuts.append(GSNetReader.new(bytes.slice(0, size)).read_fields(layout, names)["ok"])
+	# Without its last byte the body ends at the OPTIONAL row, which is an older sender's.
+	_check("a body cut anywhere before its optional tail is refused", cuts.count(true) == 1 and cuts[-1])
+	GSNetReader.native_unpack = true
+	if GSNetReader._native_unpacker() == null:
+		_skipped_checks += 2
+	else:
+		var native := GSNetReader.new(bytes)
+		_check("gs-sim's read_fields is the script's", native.read_fields(layout, names) == expected
+			and native.bit_position() == script.bit_position())
+		var same := true
+		for size in bytes.size():
+			same = same and GSNetReader.new(bytes.slice(0, size)).read_fields(layout, names)["ok"] == cuts[size]
+		_check("gs-sim refuses the same cut bodies", same)
+	GSNetReader.native_unpack = was

@@ -19,5 +19,6 @@ extends RefCounted
 # 36: GSNetInterpolator.drawn_at / keeps_draws and GSNetConfig.lean_interp (gs-sim draws a frame without asking the scripts for their behaviours).
 # 37: GSNetInterpolator.near_ids (which entities can stand near a point, so a caller tests only those).
 # 38: GSNetConfig.native_predict (GSSimPredictor holds the prediction: a tick or a reconcile in one call) and a kept GSNetRegistry.predicted().
-const LEVEL := 38
+# 39: GSNetReader.read_fields (a message body read by a layout, in one GSSimNetBits.unpack call when gs-sim has it) and native_unpack.
+const LEVEL := 39
 const OLDEST := 1

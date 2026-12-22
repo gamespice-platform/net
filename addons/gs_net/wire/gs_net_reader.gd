@@ -5,6 +5,31 @@ extends RefCounted
 ## side.[/b] Every buffer this touches came off the network, so it must survive being truncated,
 ## padded, or filled with noise without crashing or looping.
 
+## The kinds of a [method read_fields] row, [code](kind, bits, min, max)[/code]: each is read by the method named here, and what a kind does
+## not use is 0. The numbers are gs-sim's [code]fields.rs[/code]; append only.
+enum Field {
+	UINT, ## [method read_uint] of bits.
+	BOOL, ## [method read_bool].
+	VARINT, ## [method read_varint], plus min.
+	SVARINT, ## [method read_svarint].
+	FLOAT_RANGE, ## [method read_float_range].
+	FLOAT32, ## [method read_float32].
+	VEC3_RANGE, ## [method read_vector3_range].
+	VEC3_F32, ## Three [method read_float32].
+	STRING, ## [method read_string] of at most bits bytes.
+	ANGLE, ## [method read_angle].
+	QUATERNION, ## [method read_quaternion].
+	OPTIONAL, ## Nothing: reading ends here, still ok, when fewer than bits bits are left.
+	LIST, ## A varint count (over min is refused; 0: no limit), then the next bits rows for each item: an array of dictionaries.
+	MAP, ## The same count, then the next two rows, key and value, for each pair: a dictionary.
+}
+
+## GameSpice Sim's [code]GSSimNetBits.unpack[/code] reads a whole body in one call for [method read_fields] when its library is loaded; false
+## or no library: the script reads. The same values either way.
+static var native_unpack := true
+static var _unpacker: Object = null
+static var _unpacker_looked := false
+
 var _bytes: PackedByteArray
 var _bit_pos: int = 0
 
@@ -354,6 +379,117 @@ func reset() -> void:
 ## The single check a message decoder makes before trusting anything it read.
 func ok() -> bool:
 	return not exhausted
+
+
+## A whole message body read by its layout: [param layout] is rows of [code](kind, bits, min, max)[/code] ([enum Field]) and [param names] has
+## one name per row. The fields by name, plus [code]ok[/code]; when that is false the rest is not to be trusted and may be missing. Keep both
+## as constants of the message: this is one native call with gs-sim, and the same reads in script without.
+func read_fields(layout: PackedFloat64Array, names: PackedStringArray) -> Dictionary:  # perf-lint: allow untyped_array fields of mixed types
+	if native_unpack and not exhausted:
+		var unpacker: Object = _native_unpacker()
+		if unpacker != null:
+			# One call per message in place of one per field; the class is absent on the web, so it cannot be typed.
+			var read := unpacker.call(&"unpack", _bytes, _bit_pos, _end_bits, layout, names) as Dictionary  # perf-lint: allow dynamic_call
+			if not read.is_empty():
+				_bit_pos = read["bit_pos"]
+				read.erase("bit_pos")
+				exhausted = not read["ok"]
+				return read
+	var out := {}  # perf-lint: allow alloc the message this returns
+	_read_rows(layout, names, out)
+	out["ok"] = not exhausted
+	return out
+
+
+## The shared [code]GSSimNetBits[/code] when it has [code]unpack[/code] (an older library has only the writer's half), or null.
+static func _native_unpacker() -> Object:
+	if not _unpacker_looked:
+		_unpacker_looked = true
+		if ClassDB.class_exists(&"GSSimNetBits") and ClassDB.class_has_method(&"GSSimNetBits", &"unpack"):
+			_unpacker = ClassDB.instantiate(&"GSSimNetBits")
+	return _unpacker
+
+
+func _read_rows(layout: PackedFloat64Array, names: PackedStringArray, out: Dictionary) -> void:  # perf-lint: allow untyped_array fields of mixed types
+	var row: int = 0
+	while row < names.size():
+		var kind: int = int(layout[row * 4])
+		if kind == Field.OPTIONAL:
+			if exhausted or bits_remaining() < int(layout[row * 4 + 1]):
+				return
+		elif kind == Field.LIST or kind == Field.MAP:
+			var limit: int = int(layout[row * 4 + 2])
+			var count: int = read_varint()
+			if exhausted or count < 0 or (limit > 0 and count > limit):
+				exhausted = true
+				return
+			if kind == Field.LIST:
+				var span: int = int(layout[row * 4 + 1])
+				out[names[row]] = _read_list(layout, names, row + 1, span, count)
+				row += span
+			else:
+				out[names[row]] = _read_map(layout, row + 1, count)
+				row += 2
+		else:
+			out[names[row]] = _read_row(layout, row)
+		row += 1
+
+
+func _read_list(layout: PackedFloat64Array, names: PackedStringArray, first: int, span: int, count: int) -> Array:  # perf-lint: allow untyped_array fields of mixed types
+	var items := []  # perf-lint: allow alloc the list this returns
+	for _i: int in count:
+		var item := {}  # perf-lint: allow alloc one entry of the message
+		for row: int in range(first, first + span):
+			item[names[row]] = _read_row(layout, row)
+		if exhausted:
+			break
+		items.append(item)
+	return items
+
+
+func _read_map(layout: PackedFloat64Array, first: int, count: int) -> Dictionary:  # perf-lint: allow untyped_array fields of mixed types
+	var pairs := {}  # perf-lint: allow alloc the map this returns
+	for _i: int in count:
+		var key: Variant = _read_row(layout, first)
+		var value: Variant = _read_row(layout, first + 1)
+		if exhausted:
+			break
+		pairs[key] = value
+	return pairs
+
+
+func _read_row(layout: PackedFloat64Array, row: int) -> Variant:
+	var bits: int = int(layout[row * 4 + 1])
+	var low: float = layout[row * 4 + 2]
+	var high: float = layout[row * 4 + 3]
+	match int(layout[row * 4]):
+		Field.UINT:
+			return read_bits(bits)
+		Field.BOOL:
+			return read_bits(1) == 1
+		Field.VARINT:
+			return read_varint() + int(low)
+		Field.SVARINT:
+			return read_svarint()
+		Field.FLOAT_RANGE:
+			return read_float_range(low, high, bits)
+		Field.FLOAT32:
+			return read_float32()
+		Field.VEC3_RANGE:
+			return read_vector3_range(low, high, bits)
+		Field.VEC3_F32:
+			var x: float = read_float32()
+			var y: float = read_float32()
+			return Vector3(x, y, read_float32())
+		Field.STRING:
+			return read_string(bits)
+		Field.ANGLE:
+			return read_angle(bits)
+		Field.QUATERNION:
+			return read_quaternion(bits)
+	push_error("GSNetReader.read_fields: a row of an unknown kind")
+	exhausted = true
+	return null
 
 
 # The same as [method GSNetWriter._mask] and [method GSNetWriter.bits_for_step]. Kept here so this
