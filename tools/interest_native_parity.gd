@@ -1,7 +1,7 @@
 extends Node
 
 ## GSNetInterestGrid's script index against gs-sim's GSSimInterestGrid: same candidates in the same order over seeded worlds (flat and 3D binning, negative coordinates, always-relevant entities), then a microbench of _prepare plus one _candidates per observer.
-## Without the native class it prints SKIPPED and exits 0 (exit 1 under GS_NATIVE_REQUIRED=1). Run: [code]godot --headless --path . res://tools/interest_native_parity.tscn[/code]
+## Without the native class it fails (exit 1); only CI, which has no native library, exits 0 with SKIPPED. Run: [code]godot --headless --path . res://tools/interest_native_parity.tscn[/code]
 
 const ENTITIES := 2000
 const OBSERVERS := 32
@@ -10,8 +10,9 @@ const OBSERVERS := 32
 func _ready() -> void:
 	GSLog.set_level(GSLog.Level.ERROR)
 	if not ClassDB.class_exists(&"GSSimInterestGrid"):
-		print("SKIPPED: GSSimInterestGrid is not loaded")
-		get_tree().quit(1 if OS.get_environment("GS_NATIVE_REQUIRED") == "1" else 0)
+		var ci := OS.has_environment("CI")
+		print("SKIPPED" if ci else "FAIL", ": GSSimInterestGrid is not loaded")
+		get_tree().quit(0 if ci else 1)
 		return
 	var bad := 0
 	for seed_i in 4:

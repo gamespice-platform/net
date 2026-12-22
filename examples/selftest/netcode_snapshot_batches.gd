@@ -64,8 +64,7 @@ func _unchanged_batch_parity() -> void:
 			var got := _unchanged_batch_run(batch, native)
 			var label := "%s interpolator, batch %s" % ["native" if native else "script", batch]
 			if native and not got["native"]:
-				print("  (native interpolator not available, %s skipped)" % label)
-				_skipped_checks += 1
+				_missing_native("native interpolator (%s)" % label, 1)
 				continue
 			_check("unchanged batch parity: %s draws what one push each draws" % label,
 				got["samples"] == reference["samples"] and got["applied"] == reference["applied"]
@@ -136,9 +135,8 @@ func _snapshot_batch_parity() -> void:
 	var reference := _snapshot_batch_run(false)
 	var got := _snapshot_batch_run(true)
 	if int(got["held"]) == 0 and not ClassDB.class_exists(GSNetSnapshotBatch.CLASS):
-		print("  (native snapshot batch not available, parity skipped)")
 		# 18 here, and the rig check of each of the two runs below that never start.
-		_skipped_checks += 20
+		_missing_native("snapshot batch parity", 20)
 		return
 	_check("snapshot batch parity: the batch holds the entities (%d of 12)" % got["held"],
 		int(got["held"]) == 12 and int(reference["held"]) == 0)
@@ -219,8 +217,7 @@ func _hook_skip_parity() -> void:
 		if not batch:
 			continue
 		if int(on["held"]) == 0 and not ClassDB.class_exists(GSNetSnapshotBatch.CLASS):
-			print("  (native snapshot batch not available, its skip count unchecked)")
-			_skipped_checks += 1
+			_missing_native("hook skip: the native batch's skip count", 1)
 			continue
 		_check("hook skip: the native batch saved calls (%d) and listed what changed (%d), none without the skip" % [on["skipped"], on["changed"]],
 			int(on["skipped"]) > 0 and int(on["changed"]) > 0 and int(off["skipped"]) == 0 and int(every["skipped"]) == 0)
@@ -232,8 +229,7 @@ func _test_native_predict(skip: bool) -> void:
 	print("")
 	print("[native prediction%s]" % (", matching replays skipped" if skip else ""))
 	if not ClassDB.class_exists(&"GSSimPredictor"):
-		print("  (native predictor not available, parity skipped)")
-		_skipped_checks += 4
+		_missing_native("native prediction parity", 4)
 		return
 	const TICKS := 96
 	const LEAD := 6
@@ -360,7 +356,7 @@ func _test_read_fields() -> void:
 	_check("a body cut anywhere before its optional tail is refused", cuts.count(true) == 1 and cuts[-1])
 	GSNetReader.native_unpack = true
 	if GSNetReader._native_unpacker() == null:
-		_skipped_checks += 2
+		_missing_native("gs-sim's read_fields parity", 2)
 	else:
 		var native := GSNetReader.new(bytes)
 		_check("gs-sim's read_fields is the script's", native.read_fields(layout, names) == expected
@@ -370,3 +366,14 @@ func _test_read_fields() -> void:
 			same = same and GSNetReader.new(bytes.slice(0, size)).read_fields(layout, names)["ok"] == cuts[size]
 		_check("gs-sim refuses the same cut bodies", same)
 	GSNetReader.native_unpack = was
+
+
+## A comparison that cannot run without gs-sim fails here; only CI, which has no native library, may skip it.
+## [param checks] is how many checks the caller leaves unrun, so the totals still add up.
+func _missing_native(what: String, checks: int) -> void:
+	if OS.has_environment("CI"):
+		print("  (gs-sim not available, %s skipped)" % what)
+		_skipped_checks += checks
+		return
+	_check("%s: gs-sim is loaded" % what, false)
+	_skipped_checks += checks - 1
