@@ -131,6 +131,15 @@ func bind_state_mirror(behaviour: GSNetBehaviour, state: Object, node: Node3D, t
 	return _native.bind_state_mirror(behaviour.identity.net_id, behaviour, state, node, tick_prop, guards, timer_scale)
 
 
+## After [method bind_state_mirror]: declarations [param behaviour]'s [code]_net_state_applied[/code] only copies into another object (API 40), so a snapshot changing them needs no hook call either.
+## [param rows] are [code][property, object, target property, offset, as float][/code]: a whole number takes the offset, and is set as a float if asked. All are set, in order, when any changed.
+## False, changing nothing: no mirror bound, a property not declared, the second call for one mirror, or an older library.
+func bind_state_copies(behaviour: GSNetBehaviour, rows: Array) -> bool:
+	if not _mirrors or behaviour.identity == null or not _native.has_method(&"bind_state_copies"):
+		return false
+	return _native.call(&"bind_state_copies", behaviour.identity.net_id, behaviour, rows)
+
+
 ## How many hooks the state mirrors did the work of in this batch.
 func hooks_mirrored() -> int:
 	return _native.hooks_mirrored() if _mirrors else 0

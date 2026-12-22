@@ -20,5 +20,6 @@ extends RefCounted
 # 37: GSNetInterpolator.near_ids (which entities can stand near a point, so a caller tests only those).
 # 38: GSNetConfig.native_predict (GSSimPredictor holds the prediction: a tick or a reconcile in one call) and a kept GSNetRegistry.predicted().
 # 39: GSNetReader.read_fields (a message body read by a layout, in one GSSimNetBits.unpack call when gs-sim has it) and native_unpack.
-const LEVEL := 39
+# 40: GSNetSnapshotBatch.bind_state_copies (declarations a _net_state_applied only copies into another object, done by the state mirror).
+const LEVEL := 40
 const OLDEST := 1
