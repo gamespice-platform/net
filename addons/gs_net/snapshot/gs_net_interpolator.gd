@@ -128,6 +128,11 @@ func near_ids(net_ids: PackedInt64Array, property: StringName, at: Vector3, reac
 	return _native.near_ids(net_ids, property, at, reach_sq) if _native_drawn and _native.has_method(&"near_ids") else null
 
 
+## The targets a firing command names, in [param net_ids] order: `[id, tick - older, newer - older]`, with the ease `x, y, z` appended when the last draw sat off its line. [param bodies] is where each stands, [param feet] its [param property] now; docs/native.md lists the ten numbers of [param shot]. Null without [method keeps_draws] or on an older library.
+func view_targets(net_ids: PackedInt64Array, bodies: PackedVector3Array, feet: PackedVector3Array, property: StringName, eye: Vector3, aim: Vector3, shot: PackedFloat64Array) -> Variant:
+	return _native.view_targets(net_ids, bodies, feet, property, eye, aim, shot) if _native_drawn and _native.has_method(&"view_targets") else null
+
+
 ## Hands a copy-only [method GSNetBehaviour._net_interpolated] to GameSpice Sim: each frame, inside [method apply_frame], every [param pairs] entry (behaviour -> state property) is copied onto the
 ## object [param node] reaches through [param chain] (empty: the node), then [code]node.global_position[/code] is set to its [param position]; the hook is not called, nor anything once [param node] is freed.
 ## False (the hook stays) without a library that can. Never call it from inside the hook (the library is mid-apply there and panics on re-entry): defer it.
