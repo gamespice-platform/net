@@ -26,12 +26,11 @@ func _send_snapshots(
 	var pooled := workers > 0 and send_fn.is_valid() and not _peers.is_empty()
 	var native := _native_for_snapshot()
 
-	# Before [method GSNetInterest._prepare], which reads positions too (a grid indexes
-	# them): from here to the thaw every interest question is about one instant. Inline too:
-	# a transform read per entity per peer was a third of a 100-player snapshot's interest.
-	# A core that ranks interest and reads positions itself is the only reader: it takes them
-	# once in begin_snapshot, and none of the three script walks below is needed.
+	# A core that ranks interest and reads positions itself is the only reader, in begin_snapshot.
 	var core_positions := _core_reads_positions(native)
+	# Before [method GSNetInterest._prepare], which reads positions too (a grid indexes them): from here
+	# to the thaw every interest question is about one instant. Inline: a transform read per entity per
+	# peer was a third of a 100-player snapshot's interest.
 	if not core_positions:
 		for identity in identities:
 			identity.freeze_position()
