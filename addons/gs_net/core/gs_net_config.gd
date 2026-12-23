@@ -254,10 +254,9 @@ static var native_submit_batch := true
 ## without the others, so a lost part loses only what was in it (docs/wire.md#snapshot-parts).
 @export_range(256, 8192, 64) var mtu: int = 1200
 
-## The most parts one snapshot is cut into; what does not fit waits for the next. 0 means the wire's most (16): the part trailer is four bits a
-## field ([constant GSNetManager.MAX_SNAPSHOT_PARTS]), so more would be a new wire format. A negative or over-16 value fails [method validate]
-## rather than being clamped. A native core from before `takes_part_cap` knows only 16, so under
-## 16 it is let go and snapshots are built in GDScript. (API 21.)
+## The most parts one snapshot is cut into; the rest waits. 0 means the wire's most (16, [constant GSNetManager.MAX_SNAPSHOT_PARTS]).
+## A negative or over-16 value fails [method validate] rather than being clamped.
+## A native core from before `takes_part_cap` knows only 16, so under 16 snapshots are built in GDScript. (API 21.)
 @export var max_snapshot_parts: int = 16
 
 ## Bytes per second sent to one client. 0 is unlimited. The budget interest management and

@@ -178,10 +178,9 @@ func _snapshot_workers() -> int:
 	return workers
 
 
-## The native core for this snapshot, made the first time [member GSNetConfig.native] is on,
-## or null for the GDScript path. Turned off, the behaviours it held are handed back.
-## A core that does not keep a lower [member GSNetConfig.max_snapshot_parts] is let go, until [member GSNetConfig.native]
-## is turned off and on again.
+## The native core for this snapshot, made the first time [member GSNetConfig.native] is on, or null for the GDScript path.
+## Turned off, the behaviours it held are handed back. A core that does not keep a lower
+## [member GSNetConfig.max_snapshot_parts] is let go, until [member GSNetConfig.native] is turned off and on again.
 func _native_for_snapshot() -> Object:
 	if config == null or not config.native:
 		if _native != null:

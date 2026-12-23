@@ -416,10 +416,9 @@ func _rank_into(
 	context: Dictionary,
 	scores: Dictionary = {}
 ) -> void:
-	# (-score, index) pairs sorted natively: a sort_custom over dictionaries was 0.7 ms a peer
-	# at 250 relevant. Always-relevant entities are pinned above everything else. A NaN score (a NaN
-	# position) would break the sort's ordering: it goes last in index order, its index offset by
-	# the count so it stays distinct from a real score of -INF.
+	# (-score, index) pairs sorted natively (a dictionary sort_custom was 0.7 ms a peer at 250 relevant); always-relevant stays on top.
+	# A NaN score (NaN position) would break the sort: it goes last in index order,
+	# offset by the count so it stays distinct from a real score of -INF.
 	var keys: Array[Vector2] = []
 	keys.resize(entities.size())
 	var given := not scores.is_empty()
