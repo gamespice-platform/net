@@ -22,6 +22,8 @@ enum Field {
 	OPTIONAL, ## Nothing: reading ends here, still ok, when fewer than bits bits are left.
 	LIST, ## A varint count (over min is refused; 0: no limit), then the next bits rows for each item: an array of dictionaries.
 	MAP, ## The same count, then the next two rows, key and value, for each pair: a dictionary.
+	FLAG, ## [method read_bool]; when false the next bits rows were not written and are passed over. Not inside a LIST or MAP.
+	VEC2_RANGE, ## [method read_vector2_range].
 }
 
 ## GameSpice Sim's [code]GSSimNetBits.unpack[/code] reads a whole body in one call for [method read_fields] when its library is loaded; false
@@ -382,7 +384,7 @@ func ok() -> bool:
 
 
 ## A whole message body read by its layout: [param layout] is rows of [code](kind, bits, min, max)[/code] ([enum Field]) and [param names] has
-## one name per row. The fields by name, plus [code]ok[/code]; when that is false the rest is not to be trusted and may be missing. Keep both
+## one name per row (empty: read, not kept). The fields by name, plus [code]ok[/code]; when that is false the rest is not to be trusted and may be missing. Keep both
 ## as constants of the message: this is one native call with gs-sim, and the same reads in script without.
 func read_fields(layout: PackedFloat64Array, names: PackedStringArray) -> Dictionary:  # perf-lint: allow untyped_array fields of mixed types
 	if native_unpack and not exhausted:
@@ -425,14 +427,24 @@ func _read_rows(layout: PackedFloat64Array, names: PackedStringArray, out: Dicti
 				return
 			if kind == Field.LIST:
 				var span: int = int(layout[row * 4 + 1])
-				out[names[row]] = _read_list(layout, names, row + 1, span, count)
+				_keep(out, names[row], _read_list(layout, names, row + 1, span, count))
 				row += span
 			else:
-				out[names[row]] = _read_map(layout, row + 1, count)
+				_keep(out, names[row], _read_map(layout, row + 1, count))
 				row += 2
+		elif kind == Field.FLAG:
+			var written: bool = read_bool()
+			_keep(out, names[row], written)
+			if not written:
+				row += int(layout[row * 4 + 1])
 		else:
-			out[names[row]] = _read_row(layout, row)
+			_keep(out, names[row], _read_row(layout, row))
 		row += 1
+
+
+static func _keep(out: Dictionary, field: String, value: Variant) -> void:  # perf-lint: allow untyped_array fields of mixed types
+	if not field.is_empty():
+		out[field] = value
 
 
 func _read_list(layout: PackedFloat64Array, names: PackedStringArray, first: int, span: int, count: int) -> Array:  # perf-lint: allow untyped_array fields of mixed types
@@ -440,7 +452,7 @@ func _read_list(layout: PackedFloat64Array, names: PackedStringArray, first: int
 	for _i: int in count:
 		var item := {}  # perf-lint: allow alloc one entry of the message
 		for row: int in range(first, first + span):
-			item[names[row]] = _read_row(layout, row)
+			_keep(item, names[row], _read_row(layout, row))
 		if exhausted:
 			break
 		items.append(item)
@@ -475,6 +487,8 @@ func _read_row(layout: PackedFloat64Array, row: int) -> Variant:
 			return read_float_range(low, high, bits)
 		Field.FLOAT32:
 			return read_float32()
+		Field.VEC2_RANGE:
+			return read_vector2_range(low, high, bits)
 		Field.VEC3_RANGE:
 			return read_vector3_range(low, high, bits)
 		Field.VEC3_F32:

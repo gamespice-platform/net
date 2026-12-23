@@ -35,3 +35,4 @@
 | 43 | GSNetConfig.replay_time_share (after a dear reconcile flush the next waits, so replays keep to a share of the time) |
 | 44 | GSNetSnapshotBatch holds predicted entities (register_predicted, with reconcile_once_per_frame) and applies the unchanged list (apply_tail), so a whole snapshot is one or two gs-sim calls; GSNetInterpolator.near_between (who a mover can touch where its view had them) |
 | 45 | The teleport cut (GSNetConfig.teleport_distance) is made by gs-sim for every push, so an entity held by GSNetSnapshotBatch is cut too; GSNetTeleportCut.held_from |
+| 46 | GSNetInput._wire_layout and _wire_names (a command declares its fields; gs-sim reads a packet of them in one call, GSNetInputWire), GSNetReader.Field.FLAG and VEC2_RANGE, an empty read_fields name; needs gs-core 68 (GSNativeHooks) |

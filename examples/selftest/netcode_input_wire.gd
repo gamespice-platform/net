@@ -1,0 +1,173 @@
+extends "netcode_snapshot_batches.gd"
+
+## Section of netcode_demo.gd: a command that declares its wire layout, read by hand, by layout in script and by gs-sim.
+
+
+## The look and the buttons of [WireInput].
+class WireLook extends RefCounted:
+	var yaw := 0.0
+	var pitch := 0.0
+	var buttons := 0
+
+	func neutralise() -> void:
+		buttons = 0
+
+
+## A game's command, as the first-person games write theirs, declaring its layout.
+class WireInput extends GSNetInput:
+	const F := GSNetReader.Field
+	var move := Vector2.ZERO
+	var look := WireLook.new()
+	var weapon := 0
+	var lagged := false
+	var view_lag := 0
+	var spanned := false
+	var span := 0.0
+
+	func _write(w: GSNetWriter) -> void:
+		w.write_vector2_range(move, -1.0, 1.0, 10)
+		w.write_angle(look.yaw, 12)
+		w.write_float_range(look.pitch, -90.0, 90.0, 9)
+		w.write_uint(look.buttons, 8)
+		w.write_uint(5, 3)
+		w.write_svarint(weapon)
+		w.write_bool(lagged)
+		if lagged:
+			w.write_uint(view_lag, 6)
+			w.write_bool(spanned)
+			if spanned:
+				w.write_float_range(span, 0.0, 1.0, 5)
+
+	func _wire_layout() -> PackedFloat64Array:
+		return PackedFloat64Array([
+			F.VEC2_RANGE, 10, -1, 1, F.ANGLE, 12, 0, 0, F.FLOAT_RANGE, 9, -90, 90, F.UINT, 8, 0, 0, F.UINT, 3, 0, 0,
+			F.SVARINT, 0, 0, 0, F.FLAG, 3, 0, 0, F.UINT, 6, 0, 0, F.FLAG, 1, 0, 0, F.FLOAT_RANGE, 5, 0, 1,
+		])
+
+	func _wire_names() -> PackedStringArray:
+		return PackedStringArray([
+			"move", "look:yaw", "look:pitch", "look:buttons", "", "weapon", "lagged", "view_lag", "spanned", "span"])
+
+	func state() -> Array:
+		return [tick, delta, move, look.yaw, look.pitch, look.buttons, weapon, lagged, view_lag, spanned, span]
+
+
+## The same command read field by field: the specification, and an override that must win over gs-sim.
+class HandInput extends WireInput:
+	func _read(r: GSNetReader) -> void:
+		move = r.read_vector2_range(-1.0, 1.0, 10)
+		look.yaw = r.read_angle(12)
+		look.pitch = r.read_float_range(-90.0, 90.0, 9)
+		look.buttons = r.read_uint(8)
+		var _unnamed := r.read_uint(3)
+		weapon = r.read_svarint()
+		lagged = r.read_bool()
+		if lagged:
+			view_lag = r.read_uint(6)
+			spanned = r.read_bool()
+			if spanned:
+				span = r.read_float_range(0.0, 1.0, 5)
+
+
+func _random_wire_input(tick: int) -> WireInput:
+	var input := WireInput.new()
+	input.tick = tick
+	input.delta = _rng.randf_range(0.0, 0.5)
+	input.move = Vector2(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0))
+	input.look.yaw = _rng.randf_range(-360.0, 360.0)
+	input.look.pitch = _rng.randf_range(-90.0, 90.0)
+	input.look.buttons = _rng.randi_range(0, 255)
+	input.weapon = _rng.randi_range(-5000, 5000)
+	input.lagged = _rng.randf() < 0.6
+	input.view_lag = _rng.randi_range(0, 63) if input.lagged else 0
+	input.spanned = input.lagged and _rng.randf() < 0.5
+	input.span = _rng.randf() if input.spanned else 0.0
+	return input
+
+
+## Every packet whole, the first few cut at every byte, and two whose tick steps run past 32 bits.
+func _wire_packets() -> Array[PackedByteArray]:
+	var packets: Array[PackedByteArray] = []
+	for p in 200:
+		var inputs: Array[GSNetInput] = []
+		var tick := _rng.randi_range(0, 1 << 30)
+		for _i in _rng.randi_range(0, 6):
+			inputs.append(_random_wire_input(tick))
+			tick += _rng.randi_range(1, 300)
+		var w := GSNetWriter.new()
+		GSNetInput.write_batch(w, inputs)
+		packets.append(w.to_bytes())
+		if p < 20:
+			for size in w.to_bytes().size():
+				packets.append(w.to_bytes().slice(0, size))
+	for step: int in [0x7FFFFFFFFFFFFFFF, 0xFFFFFFFF]:
+		var forged := GSNetWriter.new()
+		forged.write_uint(2, 4)
+		forged.write_uint(10, 32)
+		for i in 2:
+			if i > 0:
+				forged.write_varint(step)
+			forged.write_float_range(0.0, 0.0, 0.5, 12)
+			_random_wire_input(0)._write(forged)
+		packets.append(forged.to_bytes())
+	return packets
+
+
+## What each packet read as: the commands' fields, then whether it ran out and, when it did not, where reading stopped.
+func _read_wire(packets: Array[PackedByteArray], make: Callable) -> Array[Array]:
+	var out: Array[Array] = []
+	for bytes in packets:
+		var reader := GSNetReader.new(bytes)
+		var fields: Array = []
+		for input: WireInput in GSNetInput.read_batch(reader, make):
+			fields.append(input.state())
+		out.append([fields, reader.exhausted, -1 if reader.exhausted else reader.bit_position()])
+	return out
+
+
+func _test_input_wire() -> void:
+	print("")
+	print("[input wire]")
+	var packets := _wire_packets()
+	var was := GSNetInputWire.native
+	var was_unpack := GSNetReader.native_unpack
+	var make := func() -> GSNetInput: return WireInput.new()
+	GSNetInputWire.native = false
+	GSNetReader.native_unpack = false
+	var hand := _read_wire(packets, func() -> GSNetInput: return HandInput.new())
+	var script := _read_wire(packets, make)
+	var held := _random_wire_input(77)
+	var silent := (held.neutralised(78) as WireInput).state()
+	GSNetInputWire.native = true
+	GSNetReader.native_unpack = was_unpack
+	_check("a declared layout reads what _read by hand does (%d packets)" % packets.size(), script == hand)
+	_check("a silent player's copy keeps its look and drops its buttons", silent[0] == 78 and silent[3] != 0.0 and silent[5] == 0)
+	_check("a _read overridden below the layout reads in script", not GSNetInputWire.of(HandInput.new()).is_native())
+	if not GSNetInputWire.of(WireInput.new()).is_native():
+		_missing_native("gs-sim's command reading", 3)
+	else:
+		_native_wire(packets, script, held, silent)
+	GSNetInputWire.native = was
+
+
+func _native_wire(packets: Array[PackedByteArray], script: Array[Array], held: WireInput, silent: Array) -> void:
+	var _before: Variant = ClassDB.class_call_static(&"GSSimCalls", &"take")
+	ClassDB.class_call_static(&"GSSimCalls", &"set_enabled", true)
+	var native := _read_wire(packets, func() -> GSNetInput: return WireInput.new())
+	var copy := (held.neutralised(78) as WireInput).state()
+	ClassDB.class_call_static(&"GSSimCalls", &"set_enabled", false)
+	var calls: Dictionary = ClassDB.class_call_static(&"GSSimCalls", &"take")
+	var same := 0
+	var commands := 0
+	var batches := 0
+	for i in packets.size():
+		same += int(native[i] == script[i])
+		commands += (native[i][0] as Array).size()
+		batches += int(not packets[i].is_empty() and (packets[i][0] & 15) != 0)
+	print("    native against script: %d of %d packets the same, %d commands" % [same, packets.size(), commands])
+	print("    calls: read_batch %d, read_one %d" % [
+		calls.get("GSSimInputRead.read_batch", 0), calls.get("GSSimInputRead.read_one", 0)])
+	_check("gs-sim reads every packet as the script does", same == packets.size() and commands > 0)
+	_check("one native call per packet that holds commands (%d)" % batches,
+		int(calls.get("GSSimInputRead.read_batch", 0)) == batches)
+	_check("gs-sim's silent copy is the script's", copy == silent and int(calls.get("GSSimInputRead.read_one", 0)) == 1)

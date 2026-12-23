@@ -94,7 +94,7 @@ What it costs: a mover is stopped by where the remote was a view lag ago, so two
 
 ## Input batches
 
-Each input packet carries the last few inputs, because every lost input packet is otherwise a tick the server runs on the previous command. `GSNetInput.write_batch` / `read_batch` encode them (count, the first tick in full, each later one as a varint step); `Buffer.recent(count, upto_tick)` gives a client its copies from the replay history; `Buffer.last_consumed_tick()` lets a server skip copies it has already simulated rather than count each as late. Duplicates are counted, not applied twice.
+Each input packet carries the last few inputs, because every lost input packet is otherwise a tick the server runs on the previous command. `GSNetInput.write_batch` / `read_batch` encode them (count, the first tick in full, each later one as a varint step); `Buffer.recent(count, upto_tick)` gives a client its copies from the replay history; `Buffer.last_consumed_tick()` lets a server skip copies it has already simulated rather than count each as late. Duplicates are counted, not applied twice. A command that declares its fields (`_wire_layout`, `_wire_names`) is read natively, a packet per call: [native.md](native.md#reading-by-layout).
 
 Wiring it is each game's bridge; every game's bridge and the game template batch their inputs, each sending the last five (`INPUT_COPIES`).
 

@@ -1,4 +1,4 @@
-extends "selftest/netcode_snapshot_batches.gd"
+extends "selftest/netcode_input_wire.gd"
 
 ## Runs a server and a client in one process over a loopback that can delay, reorder and drop packets, and checks the netcode works.
 ##
@@ -6,7 +6,7 @@ extends "selftest/netcode_snapshot_batches.gd"
 
 
 ## Every check this suite makes, the last one included. The section counter cannot see a check that never ran inside a section that had announced itself, so the total is compared with this. Raise it with every check added.
-const CHECKS := 746
+const CHECKS := 752
 
 
 func _ready() -> void:
@@ -18,8 +18,7 @@ func _ready() -> void:
 func _run() -> void:
 	_test_config_sizing()
 	_test_count_limits()
-	print("gs-net self-test")
-	print("")
+	print("gs-net self-test\n")
 
 	_test_wire()
 	_test_bit_runs()
@@ -63,6 +62,7 @@ func _run() -> void:
 	_test_snapshot_threads()
 	_test_native()
 	_test_input_batches()
+	_test_input_wire()
 	_test_input_lead()
 	_test_lossy_lead()
 	_test_jitter_lead()

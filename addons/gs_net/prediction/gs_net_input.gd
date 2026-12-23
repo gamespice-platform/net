@@ -19,8 +19,24 @@ func _write(_writer: GSNetWriter) -> void:
 	push_error("GSNetInput._write() was not overridden.")
 
 
-func _read(_reader: GSNetReader) -> void:
-	push_error("GSNetInput._read() was not overridden.")
+## Reads what [method _write] wrote. The default reads by [method _wire_layout].
+func _read(reader: GSNetReader) -> void:
+	var wire := GSNetInputWire.of(self)
+	if wire.names.is_empty():
+		push_error("GSNetInput._read() was not overridden.")
+	else:
+		wire.read_fields(reader, self)
+
+
+## What [method _write] writes, as [method GSNetReader.read_fields] rows, with a property per row in [method _wire_names]
+## ([code]move:yaw[/code] for a member's). Declared, GameSpice Sim reads a packet's commands in one call. Constants of the script:
+## asked once. A [code]_read[/code] kept beside it must read the same; one overridden further down wins over it.
+func _wire_layout() -> PackedFloat64Array:
+	return PackedFloat64Array()
+
+
+func _wire_names() -> PackedStringArray:
+	return PackedStringArray()
 
 
 ## Clamps fields into legal ranges. Called on the server after decoding. Override for anything a client
@@ -45,15 +61,16 @@ func _neutralise() -> void:
 			(member as Object).call(&"neutralise")  # perf-lint: allow dynamic_call only for a silent player's input, members are the game's
 
 
-## Script-variable names of this input's script, read once per script: a silent player's input is
-## neutralised every tick, and listing the properties each time cost more than the work.
+## This input's script variables that can hold an object, read once per script: a silent player's input
+## is neutralised every tick, and listing or trying every property each time cost more than the work.
 func _member_names() -> Array[StringName]:
 	var script: Script = get_script()
 	if _member_cache.has(script):
 		return _member_cache[script]
 	var names: Array[StringName] = []  # perf-lint: allow alloc once per script, then cached
 	for prop in get_property_list():
-		if int(prop["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE:
+		# An untyped variable is TYPE_NIL.
+		if int(prop["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE and int(prop["type"]) in [TYPE_OBJECT, TYPE_NIL]:
 			names.append(StringName(prop["name"]))  # perf-lint: allow alloc once per script, then cached
 	_member_cache[script] = names
 	return names
@@ -96,7 +113,11 @@ func neutralised(p_tick: int) -> GSNetInput:
 	var copy: GSNetInput = (get_script() as Script).new()
 	var writer := GSNetWriter.new(32)
 	write(writer)
-	copy.read(GSNetReader.new(writer.to_bytes()))
+	var wire := GSNetInputWire.of(copy)
+	if wire.is_native():
+		wire.read_one(writer.to_bytes(), copy)
+	else:
+		copy.read(GSNetReader.new(writer.to_bytes()))
 	copy.tick = p_tick
 	copy._neutralise()
 	return copy
@@ -139,12 +160,18 @@ static func write_batch(writer: GSNetWriter, inputs: Array) -> void:
 
 ## Reads what [method write_batch] wrote, building each input with [param make] (a [Callable] returning
 ## a new instance of the game's subclass). Oldest first. Untrusted: the count is four bits, a tick step
-## is at least one, a batch that runs out part-way returns what was read whole before it, and one that steps past
-## the 32 bits a first tick is written in ends there.
+## is at least one, and a batch that runs out part-way, or steps past 32 bits, returns what was read whole before it.
 static func read_batch(reader: GSNetReader, make: Callable) -> Array[GSNetInput]:
 	var out: Array[GSNetInput] = []
 	var count := reader.read_uint(4)
+	if count == 0:
+		return out
 	var tick := -1
+	var input: GSNetInput = make.call()  # perf-lint: allow dynamic_call the input factory is a Callable the game supplies
+	var wire := GSNetInputWire.of(input)
+	if wire.is_native():
+		out.assign(wire.read_batch(reader, count, input, make))
+		return out
 
 	for i in range(count):
 		if tick < 0:
@@ -156,7 +183,8 @@ static func read_batch(reader: GSNetReader, make: Callable) -> Array[GSNetInput]
 				break
 			tick += step
 
-		var input: GSNetInput = make.call()  # perf-lint: allow dynamic_call the input factory is a Callable the game supplies
+		if i > 0:
+			input = make.call()  # perf-lint: allow dynamic_call the input factory is a Callable the game supplies
 		input.tick = tick
 		input.delta = reader.read_float_range(0.0, 0.5, 12)
 		input._read(reader)
