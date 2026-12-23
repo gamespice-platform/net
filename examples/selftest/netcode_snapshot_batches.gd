@@ -81,6 +81,7 @@ func _snapshot_batch_run(batch: bool, native := true, tracks_only := true, telep
 	fresh.config.sim_interp = native
 	fresh.config.sim_interp_tracks_only = tracks_only
 	fresh.config.teleport_distance = teleport
+	fresh.config.teleport_property = &"position"
 	# The adaptive buffer sizes from wall-clock arrival gaps (GSNetInterpolator.note_arrival): a
 	# hitch between two deliveries on a busy box moved one run's render tick, not its tracks.
 	fresh.config.adaptive_interpolation = false
