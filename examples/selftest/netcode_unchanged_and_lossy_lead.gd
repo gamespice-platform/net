@@ -623,6 +623,7 @@ func _bound_run(order: StringName) -> Dictionary:
 	c.service_scope = StringName("bound_%s" % order)
 	c.config = GSNetConfig.new()
 	c.config.reconcile_once_per_frame = order != &"on receipt"
+	c.config.replay_time_share = 0.0  # a flush held back on wall time would change the counts
 	add_child(c)
 	var _up := c.setup()
 	c.clock.sync_from_server(0, 0.0)
@@ -648,7 +649,7 @@ func _bound_run(order: StringName) -> Dictionary:
 		var snapshot := []
 		if order != &"none" and frame % 3 == 2 and states.has(t - 3):
 			var s := t - 3
-			snapshot = [identity, s, {&"position": states[s][0], &"velocity": states[s][1]}]
+			snapshot = [identity, s, {&"position": states[s][0], &"velocity": states[s][1]}, false]
 		if order == &"flush first":
 			if not snapshot.is_empty():
 				c._pending_reconcile[40] = snapshot
@@ -689,6 +690,7 @@ func _mismatch_run(skip: bool, bumps: Array, dead_from: int = -1, dead_to: int =
 	c.config = GSNetConfig.new()
 	c.config.skip_matching_replays = skip
 	c.config.reconcile_once_per_frame = true
+	c.config.replay_time_share = 0.0  # a flush held back on wall time would change the counts
 	add_child(c)
 	var _up := c.setup()
 	c.clock.sync_from_server(0, 0.0)
@@ -721,7 +723,7 @@ func _mismatch_run(skip: bool, bumps: Array, dead_from: int = -1, dead_to: int =
 		c.clock.tick = t
 		mover.predicts = t < dead_from or t > dead_to
 		if t > 3:
-			c._pending_reconcile[41] = [identity, t - 3, states[t - 3]]
+			c._pending_reconcile[41] = [identity, t - 3, states[t - 3], false]
 			c.flush_reconcile()
 		c.predict_tick(t, input)
 	var out: Dictionary = c.predictor.describe()

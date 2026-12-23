@@ -426,6 +426,7 @@ func _test_native() -> void:
 	_native_interest_match(loaded)
 	_native_toggle_resends(loaded)
 	_native_installed_core(loaded)
+	_native_part_cap()
 	_native_library_for_platform()
 
 
@@ -510,6 +511,15 @@ func _native_toggle_resends(loaded: bool) -> void:
 				_first_difference(forgot["payloads"], toggled["payloads"])],
 			not loaded or (_first_difference(forgot["payloads"], toggled["payloads"]) == ""
 				and _first_difference(forgot["normal_states"], toggled["normal_states"]) == ""))
+
+
+## max_snapshot_parts under the wire's 16 holds with config.native on too: the cores know only 16.
+func _native_part_cap() -> void:
+	var serial: Dictionary = _threads_scenario("NativeOnePartOff", 0, false, "onepart")
+	var native: Dictionary = _threads_scenario("NativeOnePartOn", 0, false, "onepart", true)
+	var differs := _first_difference(serial["payloads"], native["payloads"])
+	_check("native, max_snapshot_parts 1: the same payloads %s as GDScript (%s)" % [differs, native["native_note"]],
+		(serial["payloads"] as Array).size() > 100 and differs == "")
 
 
 ## A core the game made and installed with set_native_core sends what GDScript sends; null

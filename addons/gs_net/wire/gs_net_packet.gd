@@ -267,7 +267,7 @@ class Reassembler extends RefCounted:
 
 	func _oldest_id() -> int:
 		var oldest := -1
-		var oldest_at := 0x7FFFFFFF
+		var oldest_at := 0x7FFFFFFFFFFFFFFF  # get_ticks_msec passes 31 bits after 24.8 days
 
 		for fragment_id in _pending:
 			var at := int((_pending[fragment_id] as Dictionary)["at_ms"])

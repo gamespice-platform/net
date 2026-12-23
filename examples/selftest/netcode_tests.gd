@@ -327,6 +327,21 @@ func _test_packets() -> void:
 		"bad fragment index refused",
 		not reassembler.feed(bad.to_bytes()).ok
 	)
+	_check_long_uptime(reassembler)
+
+
+## A process up for over 24.8 days: its clock no longer fits 31 bits.
+func _check_long_uptime(reassembler: GSNetPacket.Reassembler) -> void:
+	for i in reassembler.max_pending:
+		reassembler._pending[i] = {"total": 2, "received": {}, "at_ms": 0x80000000 + i}
+	reassembler.feed(GSNetPacket._write_fragment(PackedByteArray([1]), 1000, 0, 2))
+	_check("a full reassembler drops its oldest set after 25 days up (%d held)" % reassembler.pending_count(),
+		reassembler.pending_count() == reassembler.max_pending and not reassembler._pending.has(0))
+	var entities := GSNetRegistry.new(true, 1)
+	for i in GSNetRegistry.REMOVED_MEMORY + 1:
+		entities._remember_removed(i, 0x80000000 + i)
+	_check("removed ids stay bounded after 25 days up (%d held)" % entities._recently_removed.size(),
+		entities._recently_removed.size() == GSNetRegistry.REMOVED_MEMORY and not entities.was_recently_removed(0))
 
 
 ## Thinning keeps own and near entities every snapshot and far ones in turns.

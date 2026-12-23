@@ -180,13 +180,18 @@ func _snapshot_workers() -> int:
 
 ## The native core for this snapshot, made the first time [member GSNetConfig.native] is on,
 ## or null for the GDScript path. Turned off, the behaviours it held are handed back.
+## The cores split a snapshot into the wire's 16 parts at most, so a lower
+## [member GSNetConfig.max_snapshot_parts] is GDScript's.
 func _native_for_snapshot() -> Object:
-	if config == null or not config.native:
+	var capped := config != null and config.snapshot_part_cap() < GSNetConfig.MAX_SNAPSHOT_PARTS
+	if config == null or not config.native or capped:
 		if _native != null:
 			_reset_send_views()
 			_native = null
 			_native_tried = false
 			_native_note = "off"
+		if capped and config.native:
+			_native_note = "off: max_snapshot_parts is under the wire's 16"
 		return null
 	if _native == null and not _native_tried:
 		_native_tried = true

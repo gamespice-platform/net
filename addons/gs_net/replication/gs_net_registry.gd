@@ -180,14 +180,14 @@ func unregister(net_id: int) -> GSResult:
 	return GSResult.success(identity)
 
 
-func _remember_removed(net_id: int) -> void:
-	_recently_removed[net_id] = Time.get_ticks_msec()
+func _remember_removed(net_id: int, now_ms: int = Time.get_ticks_msec()) -> void:
+	_recently_removed[net_id] = now_ms
 
 	if _recently_removed.size() > REMOVED_MEMORY:
 		# Drop the oldest. An exact LRU is not worth it — this only suppresses log
 		# spam, and being wrong means one extra warning.
 		var oldest := -1
-		var oldest_at := 0x7FFFFFFF
+		var oldest_at := 0x7FFFFFFFFFFFFFFF  # get_ticks_msec passes 31 bits after 24.8 days
 		for id in _recently_removed:
 			if int(_recently_removed[id]) < oldest_at:
 				oldest_at = int(_recently_removed[id])

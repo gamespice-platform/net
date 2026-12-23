@@ -611,6 +611,8 @@ func _threads_scenario(
 		host.config.peer_send_budget = 4
 	if variant == "nan":
 		host.config.max_entities_per_snapshot = 12
+	if variant == "onepart":
+		host.config.max_snapshot_parts = 1
 	var rich := variant == "cache" or variant == "grid" or variant == "coded"
 	if rich:
 		# A cached answer is kept for good and expired by hand below (a wall-clock interval

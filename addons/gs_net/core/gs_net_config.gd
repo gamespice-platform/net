@@ -256,7 +256,7 @@ static var native_submit_batch := true
 
 ## The most parts one snapshot is cut into; what does not fit waits for the next. 0 means the wire's most (16): the part trailer is four bits a
 ## field ([constant GSNetManager.MAX_SNAPSHOT_PARTS]), so more would be a new wire format. A negative or over-16 value fails [method validate]
-## rather than being clamped. (API 21.)
+## rather than being clamped. Under 16, snapshots are built in GDScript: the native cores know only 16. (API 21.)
 @export var max_snapshot_parts: int = 16
 
 ## Bytes per second sent to one client. 0 is unlimited. The budget interest management and
