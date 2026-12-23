@@ -140,6 +140,8 @@ func _snapshot_batch_parity() -> void:
 	if int(got["held"]) == 0 and not ClassDB.class_exists(GSNetSnapshotBatch.CLASS):
 		# 18 here, and the rig check of each of the two runs below that never start.
 		_missing_native("snapshot batch parity", 20)
+		# It counts its own checks as skipped; returning before it left them unaccounted.
+		_teleport_cut_parity(got)
 		return
 	_check("snapshot batch parity: the batch holds the entities (%d of 12)" % got["held"],
 		int(got["held"]) == 12 and int(reference["held"]) == 0)
