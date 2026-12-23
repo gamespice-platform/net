@@ -554,25 +554,6 @@ func _test_first_entity_mid_tick() -> void:
 	host.free()
 
 
-## A [method GSNetBehaviour.peer_view_snapshot] in the fields the native core keeps, keys sorted:
-## the GDScript-only memo fields dropped, and a view holding nothing else read as none.
-func _normal_view(view: Dictionary) -> Dictionary:
-	if view.is_empty():
-		return {}
-	var pending: Array = []
-	for entry: Array in view["pending"]:
-		pending.append([entry[0], _sorted_dict(entry[1])])
-	var out := {
-		"acked": _sorted_dict(view["acked"]), "believed": _sorted_dict(view["believed"]),
-		"pending": pending, "last_sent_ms": _sorted_dict(view["last_sent_ms"]),
-		"last_ack": view["last_ack"], "relost": _sorted_dict(view["relost"]), "strict": view["strict"],
-	}
-	var empty := pending.is_empty() and int(view["last_ack"]) == 0 and not bool(view["strict"])
-	for k in ["acked", "believed", "last_sent_ms", "relost"]:
-		empty = empty and (out[k] as Dictionary).is_empty()
-	return {} if empty else out
-
-
 ## [member GSNetConfig.native_reads] for the next [method _threads_scenario] runs; -1 keeps the default.
 var _scenario_native_reads := -1
 ## True: [method _threads_scenario] makes the core itself and installs it with
@@ -628,6 +609,8 @@ func _threads_scenario(
 		# And an aim cone: each peer's own looks a different way (set where they spawn).
 		distance.aim_cone_deg = 40.0
 		host.config.peer_send_budget = 4
+	if variant == "nan":
+		host.config.max_entities_per_snapshot = 12
 	var rich := variant == "cache" or variant == "grid" or variant == "coded"
 	if rich:
 		# A cached answer is kept for good and expired by hand below (a wall-clock interval
@@ -677,6 +660,8 @@ func _threads_scenario(
 		spawned.interest_linger_sec = 1.0e6 if rich else 0.2 if tick_clock else 0.0
 		# Two always-relevant entities: the pinned path under a cache hit.
 		spawned.always_relevant = rich and i >= PEERS and i < PEERS + 2
+		if variant == "nan":
+			spawned.always_relevant = i % 7 == 3
 		if variant == "thin" and i < PEERS:
 			spawned.interest_aim = Vector3(cos(float(i)), 0.0, sin(float(i)))
 		behaviours.append(spawned.behaviours[0] as Counted)
@@ -697,6 +682,9 @@ func _threads_scenario(
 			var p := Vector3(cos(phase) * r, 0.0, sin(phase) * r)
 			c.position = p
 			(c.identity.get_parent() as Node3D).position = p
+			# One observer and one other entity at a NaN position: the cap's sort on both paths.
+			if variant == "nan" and (i == 0 or i == PEERS + 5):
+				(c.identity.get_parent() as Node3D).position = Vector3(NAN, 0.0, 0.0)
 			if tick % 3 != i % 3:
 				c.velocity = Vector3(float((i + tick) % 5), 0.0, 0.0)
 			if (tick + i) % 7 == 0:

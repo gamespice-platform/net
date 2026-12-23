@@ -480,7 +480,7 @@ func _native_interest_match(loaded: bool) -> void:
 	# Interest in the library too (GSNetConfig.native_interest): the same entities chosen, ranked and
 	# thinned for every peer (a payload carries exactly the chosen entities, in order), the same budgets.
 	# "held" reads the budgets every tenth tick only, so the library keeps them across ticks between.
-	for variant: String in ["", "coded", "thin", "cache", "held"]:
+	for variant: String in ["", "coded", "thin", "cache", "held", "nan"]:
 		var serial: Dictionary = _threads_scenario("NativeInterest" + variant + "Off", 0, false, variant)
 		var name := variant if variant != "" else "base"
 		for run: Array in [["inline", 0, true], ["three workers", 3, true], ["per peer", 0, false]]:  # per peer: native_submit_batch off

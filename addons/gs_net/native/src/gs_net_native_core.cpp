@@ -1256,8 +1256,17 @@ void GSNetNativeCore::_interest_job(Job *job) {
 		for (size_t i = 0; i < relevant.size(); i++) {
 			keys[i] = {relevant[i]->always ? -1e9f : float(-scores[i]), float(i)};
 		}
+		// A NaN score (a NaN position) sorts last, in index order: comparing NaNs with < is not a
+		// strict weak ordering, which is undefined behaviour in std::sort.
 		std::sort(keys.begin(), keys.end(), [](const std::pair<float, float> &a, const std::pair<float, float> &b) {
-			return a.first == b.first ? a.second < b.second : a.first < b.first;
+			const bool a_nan = std::isnan(a.first), b_nan = std::isnan(b.first);
+			if (a_nan != b_nan) {
+				return b_nan;
+			}
+			if (!a_nan && a.first != b.first) {
+				return a.first < b.first;
+			}
+			return a.second < b.second;
 		});
 		std::vector<IdRec *> top(c.cap);
 		std::vector<double> top_scores(c.cap);

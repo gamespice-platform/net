@@ -417,18 +417,25 @@ func _rank_into(
 	scores: Dictionary = {}
 ) -> void:
 	# (-score, index) pairs sorted natively: a sort_custom over dictionaries was 0.7 ms a peer
-	# at 250 relevant. Always-relevant entities are pinned above everything else.
+	# at 250 relevant. Always-relevant entities are pinned above everything else. A NaN score (a NaN
+	# position) would break the sort's ordering: it goes last in index order, its index offset by
+	# the count so it stays distinct from a real score of -INF.
 	var keys: Array[Vector2] = []
 	keys.resize(entities.size())
 	var given := not scores.is_empty()
 	for i in entities.size():
 		var identity: GSNetIdentity = entities[i]
 		var score: float = float(scores[identity.net_id]) if given else _score(observer, identity, context)
-		keys[i] = Vector2(-1e9 if identity.always_relevant else -score, i)
+		if identity.always_relevant:
+			keys[i] = Vector2(-1e9, i)
+		elif is_nan(score):
+			keys[i] = Vector2(INF, entities.size() + i)
+		else:
+			keys[i] = Vector2(-score, i)
 	keys.sort()
 
 	for i in range(limit):
-		out.append(entities[int(keys[i].y)])
+		out.append(entities[int(keys[i].y) % entities.size()])
 
 
 ## Reports the edges of "the cap is cutting what this peer should see". [b]This is the one thing in

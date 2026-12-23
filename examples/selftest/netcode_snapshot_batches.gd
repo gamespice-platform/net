@@ -7,6 +7,7 @@ var _skipped_checks := 0
 
 
 func _test_snapshot_batches() -> void:
+	_interest_nan({"tick": 0, "config": GSNetConfig.new()})
 	_test_read_fields()
 	_unchanged_batch_parity()
 	_snapshot_batch_parity()
@@ -377,3 +378,43 @@ func _missing_native(what: String, checks: int) -> void:
 		return
 	_check("%s: gs-sim is loaded" % what, false)
 	_skipped_checks += checks - 1
+
+
+## A NaN position (a server-side physics bug) must not scramble the entity cap or the budget.
+func _interest_nan(context: Dictionary) -> void:
+	var all: Array[GSNetIdentity] = []
+	for i in 64:
+		var made := _make_entity(&"prop", 0)
+		add_child(made.get_parent())
+		(made.entity as Node3D).position = Vector3(float(i), 0, 0)
+		made.net_id = i
+		made.always_relevant = i % 7 == 3
+		all.append(made)
+	var observer := all[0]
+	var strategy := GSNetInterestDistance.new()
+	strategy.radius = 1000.0
+
+	(observer.entity as Node3D).position = Vector3(NAN, 0, 0)
+	var kept: Array = strategy.ranked(observer, all, 12, context).map(
+		func(e: GSNetIdentity) -> int: return e.net_id)
+	_check("a NaN observer keeps the always-relevant entities, then index order %s" % [kept],
+		kept == [3, 10, 17, 24, 31, 38, 45, 52, 59, 0, 1, 2])
+
+	(observer.entity as Node3D).position = Vector3.ZERO
+	(all[1].entity as Node3D).position = Vector3(NAN, 0, 0)
+	kept = strategy.ranked(observer, all, 63, context).map(
+		func(e: GSNetIdentity) -> int: return e.net_id)
+	_check("an entity at a NaN position ranks after every number", not kept.has(1) and kept.has(63))
+
+	var scores := {0: NAN, 2: 1.0}
+	var two: Array[GSNetIdentity] = [all[0], all[2]]
+	var budget := GSNetBudget.new(context["config"])
+	var order := budget.accumulate(1, two, scores)
+	_check("a NaN score adds nothing to the budget", order[0] == all[2]
+		and float(budget.for_peer(1).accumulators[0]) == 0.0)
+	var _threaded := budget.accumulate_record(budget.for_peer(2), two, scores)
+	_check("a NaN score adds nothing to the budget on a worker",
+		float(budget.for_peer(2).accumulators[0]) == 0.0)
+
+	for made in all:
+		made.get_parent().queue_free()

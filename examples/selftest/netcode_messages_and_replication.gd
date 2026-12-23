@@ -784,3 +784,5 @@ func _test_interest() -> void:
 	for identity in tagged:
 		tagged_ids[identity.net_id] = true
 	_check("custom strategy filters by tag", tagged_ids.has(4) and not tagged_ids.has(2))
+
+

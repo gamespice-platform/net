@@ -99,7 +99,7 @@ func accumulate(
 		budget.starved_ticks[identity.net_id] = waited
 
 		budget.accumulators[identity.net_id] = current \
-			+ maxf(0.0, score) + _starvation_boost(waited)
+			+ maxf(score, 0.0) + _starvation_boost(waited)
 
 	return _by_accumulator(candidates, budget.accumulators)
 
@@ -117,6 +117,7 @@ func accumulate_record(
 	values.resize(count)
 	var accumulators := budget.accumulators
 	var waits := budget.starved_ticks
+	# maxf(score, 0.0), in that order: it turns a NaN score into 0, maxf(0.0, score) keeps it.
 	var threshold := starvation_ticks
 	var weight := starvation_weight
 	var i := 0
@@ -124,7 +125,7 @@ func accumulate_record(
 		var id := identity.net_id
 		var waited: int = int(waits.get(id, 0)) + 1
 		waits[id] = waited
-		var total: float = float(accumulators.get(id, 0.0)) + maxf(0.0, float(scores.get(id, identity.priority)))
+		var total: float = float(accumulators.get(id, 0.0)) + maxf(float(scores.get(id, identity.priority)), 0.0)
 		if waited > threshold:
 			var over := float(waited - threshold)
 			total += over * over * weight

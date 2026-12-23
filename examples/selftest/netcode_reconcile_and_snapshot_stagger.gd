@@ -744,3 +744,22 @@ func _lead_phase(ctx: Dictionary, seconds: float) -> void:
 			if buffer.late_count + buffer.starved_count > int(p.get("missed_seen", p["missed_at_start"])):
 				p["missed_seen"] = buffer.late_count + buffer.starved_count
 				p["last_miss_ms"] = now - started
+
+
+## A [method GSNetBehaviour.peer_view_snapshot] in the fields the native core keeps, keys sorted:
+## the GDScript-only memo fields dropped, and a view holding nothing else read as none.
+func _normal_view(view: Dictionary) -> Dictionary:
+	if view.is_empty():
+		return {}
+	var pending: Array = []
+	for entry: Array in view["pending"]:
+		pending.append([entry[0], _sorted_dict(entry[1])])
+	var out := {
+		"acked": _sorted_dict(view["acked"]), "believed": _sorted_dict(view["believed"]),
+		"pending": pending, "last_sent_ms": _sorted_dict(view["last_sent_ms"]),
+		"last_ack": view["last_ack"], "relost": _sorted_dict(view["relost"]), "strict": view["strict"],
+	}
+	var empty := pending.is_empty() and int(view["last_ack"]) == 0 and not bool(view["strict"])
+	for k in ["acked", "believed", "last_sent_ms", "relost"]:
+		empty = empty and (out[k] as Dictionary).is_empty()
+	return {} if empty else out
