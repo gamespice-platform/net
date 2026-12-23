@@ -24,6 +24,8 @@ enum Field {
 	MAP, ## The same count, then the next two rows, key and value, for each pair: a dictionary.
 	FLAG, ## [method read_bool]; when false the next bits rows were not written and are passed over. Not inside a LIST or MAP.
 	VEC2_RANGE, ## [method read_vector2_range].
+	WHEN, ## Nothing: the next bits rows were written only if the named UINT read min rows back shares a bit with max. Not inside a LIST, MAP or TUPLES.
+	TUPLES, ## A varint count plus min (over max is refused; 0: no limit), then the next bits rows for each item: an array of arrays, a FLAG's own bit left out.
 }
 
 ## GameSpice Sim's [code]GSSimNetBits.unpack[/code] reads a whole body in one call for [method read_fields] when its library is loaded; false
@@ -437,6 +439,21 @@ func _read_rows(layout: PackedFloat64Array, names: PackedStringArray, out: Dicti
 			_keep(out, names[row], written)
 			if not written:
 				row += int(layout[row * 4 + 1])
+		elif kind == Field.WHEN:
+			# A row passed over tests as zero.
+			var tested: int = out.get(names[row - int(layout[row * 4 + 2])], 0)
+			if tested & int(layout[row * 4 + 3]) == 0:
+				row += int(layout[row * 4 + 1])
+		elif kind == Field.TUPLES:
+			var written: int = read_varint()
+			var count: int = written + int(layout[row * 4 + 2])
+			var limit: int = int(layout[row * 4 + 3])
+			if exhausted or written < 0 or count < written or (limit > 0 and count > limit):
+				exhausted = true
+				return
+			var span: int = int(layout[row * 4 + 1])
+			_keep(out, names[row], _read_tuples(layout, row + 1, span, count))
+			row += span
 		else:
 			_keep(out, names[row], _read_row(layout, row))
 		row += 1
@@ -453,6 +470,23 @@ func _read_list(layout: PackedFloat64Array, names: PackedStringArray, first: int
 		var item := {}  # perf-lint: allow alloc one entry of the message
 		for row: int in range(first, first + span):
 			_keep(item, names[row], _read_row(layout, row))
+		if exhausted:
+			break
+		items.append(item)
+	return items
+
+
+func _read_tuples(layout: PackedFloat64Array, first: int, span: int, count: int) -> Array:  # perf-lint: allow untyped_array fields of mixed types
+	var items := []  # perf-lint: allow alloc the list this returns
+	for _i: int in count:
+		var item := []  # perf-lint: allow alloc one entry of the message
+		var row: int = first
+		while row < first + span:
+			if int(layout[row * 4]) != Field.FLAG:
+				item.append(_read_row(layout, row))
+			elif not read_bool():
+				row += int(layout[row * 4 + 1])
+			row += 1
 		if exhausted:
 			break
 		items.append(item)

@@ -23,6 +23,8 @@ class WireInput extends GSNetInput:
 	var view_lag := 0
 	var spanned := false
 	var span := 0.0
+	var fine := 0
+	var targets: Array = []
 
 	func _write(w: GSNetWriter) -> void:
 		w.write_vector2_range(move, -1.0, 1.0, 10)
@@ -37,19 +39,34 @@ class WireInput extends GSNetInput:
 			w.write_bool(spanned)
 			if spanned:
 				w.write_float_range(span, 0.0, 1.0, 5)
+		if look.buttons & 5 != 0:
+			w.write_uint(fine, 6)
+			w.write_angle(look.yaw, 16)
+		w.write_bool(not targets.is_empty())
+		if not targets.is_empty():
+			w.write_varint(targets.size() - 1)
+			for entry: Array in targets:
+				w.write_varint(entry[0])
+				w.write_varint(entry[1])
+				w.write_bool(entry.size() == 4)
+				for i in range(2, entry.size()):
+					w.write_svarint(entry[i])
 
 	func _wire_layout() -> PackedFloat64Array:
 		return PackedFloat64Array([
 			F.VEC2_RANGE, 10, -1, 1, F.ANGLE, 12, 0, 0, F.FLOAT_RANGE, 9, -90, 90, F.UINT, 8, 0, 0, F.UINT, 3, 0, 0,
 			F.SVARINT, 0, 0, 0, F.FLAG, 3, 0, 0, F.UINT, 6, 0, 0, F.FLAG, 1, 0, 0, F.FLOAT_RANGE, 5, 0, 1,
+			F.WHEN, 2, 7, 5, F.UINT, 6, 0, 0, F.ANGLE, 16, 0, 0,
+			F.FLAG, 6, 0, 0, F.TUPLES, 5, 1, 0, F.VARINT, 0, 0, 0, F.VARINT, 0, 0, 0, F.FLAG, 2, 0, 0, F.SVARINT, 0, 0, 0, F.SVARINT, 0, 0, 0,
 		])
 
 	func _wire_names() -> PackedStringArray:
 		return PackedStringArray([
-			"move", "look:yaw", "look:pitch", "look:buttons", "", "weapon", "lagged", "view_lag", "spanned", "span"])
+			"move", "look:yaw", "look:pitch", "look:buttons", "", "weapon", "lagged", "view_lag", "spanned", "span",
+			"", "fine", "look:yaw", "", "targets", "", "", "", "", ""])
 
 	func state() -> Array:
-		return [tick, delta, move, look.yaw, look.pitch, look.buttons, weapon, lagged, view_lag, spanned, span]
+		return [tick, delta, move, look.yaw, look.pitch, look.buttons, weapon, lagged, view_lag, spanned, span, fine, targets]
 
 
 ## The same command read field by field: the specification, and an override that must win over gs-sim.
@@ -67,10 +84,30 @@ class HandInput extends WireInput:
 			spanned = r.read_bool()
 			if spanned:
 				span = r.read_float_range(0.0, 1.0, 5)
+		if look.buttons & 5 != 0:
+			fine = r.read_uint(6)
+			look.yaw = r.read_angle(16)
+		if r.read_bool():
+			var count := r.read_varint() + 1
+			if count < 1 or count > r.bits_remaining():
+				r.exhausted = true
+				return
+			for _i in count:
+				var entry := [r.read_varint(), r.read_varint()]
+				if r.read_bool():
+					entry.append_array([r.read_svarint(), r.read_svarint()])
+				targets.append(entry)
 
 
-func _random_wire_input(tick: int) -> WireInput:
-	var input := WireInput.new()
+## A layout that disagrees with its _read: the buttons are read as the look's pitch.
+class WrongInput extends HandInput:
+	func _wire_names() -> PackedStringArray:
+		var names := super()
+		names[3] = "look:pitch"
+		return names
+
+
+func _random_wire_input(tick: int, input := WireInput.new()) -> WireInput:
 	input.tick = tick
 	input.delta = _rng.randf_range(0.0, 0.5)
 	input.move = Vector2(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0))
@@ -82,6 +119,11 @@ func _random_wire_input(tick: int) -> WireInput:
 	input.view_lag = _rng.randi_range(0, 63) if input.lagged else 0
 	input.spanned = input.lagged and _rng.randf() < 0.5
 	input.span = _rng.randf() if input.spanned else 0.0
+	input.fine = _rng.randi_range(0, 63) if input.look.buttons & 5 != 0 else 0
+	for _i in _rng.randi_range(-3, 3):
+		input.targets.append([_rng.randi_range(0, 900), _rng.randi_range(0, 60)])
+		if _rng.randf() < 0.5:
+			input.targets[-1].append_array([_rng.randi_range(-900, 900), _rng.randi_range(-900, 900)])
 	return input
 
 
@@ -143,6 +185,13 @@ func _test_input_wire() -> void:
 	_check("a declared layout reads what _read by hand does (%d packets)" % packets.size(), script == hand)
 	_check("a silent player's copy keeps its look and drops its buttons", silent[0] == 78 and silent[3] != 0.0 and silent[5] == 0)
 	_check("a _read overridden below the layout reads in script", not GSNetInputWire.of(HandInput.new()).is_native())
+	var differing := 0
+	for i in 50:
+		differing += GSNetInputWire.differences(_random_wire_input(i, HandInput.new())).size()
+	_check("differences() finds none between a layout and the _read it describes", differing == 0)
+	var pressed := WrongInput.new()
+	pressed.look.buttons = 200
+	_check("and names the fields of a layout that is wrong", GSNetInputWire.differences(pressed) == PackedStringArray(["look:pitch"]))
 	if not GSNetInputWire.of(WireInput.new()).is_native():
 		_missing_native("gs-sim's command reading", 3)
 	else:
