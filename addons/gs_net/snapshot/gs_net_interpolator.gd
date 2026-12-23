@@ -102,6 +102,7 @@ func _init(p_config: GSNetConfig) -> void:
 		_native_only = config.sim_interp_tracks_only and native_tracks_only and _native_repeat and ClassDB.class_has_method(NATIVE_CLASS, &"samples")
 		if config.skip_settled_interp and ClassDB.class_has_method(NATIVE_CLASS, &"set_settled_skip"):
 			_native.set_settled_skip(true)
+		_native_cut = ClassDB.class_has_method(NATIVE_CLASS, &"set_teleport_cut")
 		if config.lean_interp and ClassDB.class_has_method(NATIVE_CLASS, &"set_lean"):
 			_native.set_lean(true)
 			_native_drawn = _native_all and ClassDB.class_has_method(NATIVE_CLASS, &"drawn_at")
@@ -167,15 +168,29 @@ func mirror_count() -> int:
 
 ## Records a snapshot's values for an entity.
 func push(net_id: int, tick: int, values: Dictionary) -> void:
-	if config.teleport_distance > 0.0:
-		var held := _teleports.held(config, net_id, tick, values)
+	_match_cut()
+	if config.teleport_distance > 0.0 and not (_native_cut and _native_only):
+		var held := _teleports.held(config, net_id, tick, values) if _native_only else GSNetTeleportCut.held_from(config, _tracks.get(net_id), tick, values)
 		if not held.is_empty():
 			_push_raw(net_id, tick - 1, held)
 	_push_raw(net_id, tick, values)
 
 
-## Teleport (respawn) jumps found in the stream, cut to one tick. See [GSNetTeleportCut].
+## Teleport (respawn) jumps found in the stream, cut to one tick, for a library that keeps the only tracks and cannot cut. See [GSNetTeleportCut].
 var _teleports := GSNetTeleportCut.new()
+## Whether the library cuts teleports itself, in every push including [member snapshot_batch]'s, and the setting it was last given.
+var _native_cut := false
+var _cut_distance := 0.0
+var _cut_property := &""
+
+
+## Tells the library of [member GSNetConfig.teleport_distance] and its property, set after this was built or at run time.
+func _match_cut() -> void:
+	if not _native_cut or (config.teleport_distance == _cut_distance and config.teleport_property == _cut_property):
+		return
+	_cut_distance = config.teleport_distance
+	_cut_property = config.teleport_property
+	_native.set_teleport_cut(_cut_property, _cut_distance)
 
 
 func _push_raw(net_id: int, tick: int, values: Dictionary) -> void:

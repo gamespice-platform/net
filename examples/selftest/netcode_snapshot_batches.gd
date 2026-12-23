@@ -73,13 +73,14 @@ func _unchanged_batch_parity() -> void:
 
 
 ## What one run of [method _snapshot_batch_parity] leaves behind.
-func _snapshot_batch_run(batch: bool, native := true, tracks_only := true) -> Dictionary:
+func _snapshot_batch_run(batch: bool, native := true, tracks_only := true, teleport := 0.0) -> Dictionary:
 	const ENTITIES := 12
 	var rig := _unchanged_rig(ENTITIES)
 	var fresh := rig.fresh
 	fresh.config.snapshot_batch = batch
 	fresh.config.sim_interp = native
 	fresh.config.sim_interp_tracks_only = tracks_only
+	fresh.config.teleport_distance = teleport
 	# The adaptive buffer sizes from wall-clock arrival gaps (GSNetInterpolator.note_arrival): a
 	# hitch between two deliveries on a busy box moved one run's render tick, not its tracks.
 	fresh.config.adaptive_interpolation = false
@@ -150,6 +151,23 @@ func _snapshot_batch_parity() -> void:
 	_check("native-only tracks: the batch run keeps no GDScript track", bool(got["native_only"]) and not bool(mirrored["native_only"]))
 	for key in ["delay", "samples", "applied", "last", "baseline", "newest", "reads", "track"]:
 		_check("native-only tracks: %s match the script interpolator and the mirrored one" % key,
+			got[key] == script_only[key] and got[key] == mirrored[key])
+	_teleport_cut_parity(got)
+
+
+## [b]A respawn is cut whoever pushes the sample.[/b] The runs of [method _snapshot_batch_parity] again with [member GSNetConfig.teleport_distance] on:
+## the batch draws the tracks the script interpolator draws, which are not those of [param uncut].
+func _teleport_cut_parity(uncut: Dictionary) -> void:
+	if not ClassDB.class_has_method(GSNetInterpolator.NATIVE_CLASS, &"set_teleport_cut"):
+		# 3 here, and the rig check of each of the three runs below.
+		_missing_native("teleport cut in the snapshot batch", 6)
+		return
+	var script_only := _snapshot_batch_run(false, false, true, 30.0)
+	var got := _snapshot_batch_run(true, true, true, 30.0)
+	var mirrored := _snapshot_batch_run(true, true, false, 30.0)
+	_check("teleport cut: a jump past the distance changes the tracks", script_only["track"] != uncut["track"])
+	for key in ["samples", "track"]:
+		_check("teleport cut: %s of the batch match the script interpolator and the mirrored one" % key,
 			got[key] == script_only[key] and got[key] == mirrored[key])
 
 

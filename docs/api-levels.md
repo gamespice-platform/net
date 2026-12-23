@@ -34,3 +34,4 @@
 | 42 | GSNetInterpolator.view_roster_targets (view_targets over a roster gs-sim keeps, so no caller lists its living players for a shot) |
 | 43 | GSNetConfig.replay_time_share (after a dear reconcile flush the next waits, so replays keep to a share of the time) |
 | 44 | GSNetSnapshotBatch holds predicted entities (register_predicted, with reconcile_once_per_frame) and applies the unchanged list (apply_tail), so a whole snapshot is one or two gs-sim calls; GSNetInterpolator.near_between (who a mover can touch where its view had them) |
+| 45 | The teleport cut (GSNetConfig.teleport_distance) is made by gs-sim for every push, so an entity held by GSNetSnapshotBatch is cut too; GSNetTeleportCut.held_from |

@@ -57,6 +57,7 @@ static func create(config: GSNetConfig, interpolator: GSNetInterpolator) -> GSNe
 func apply(interpolator: GSNetInterpolator, reader: GSNetReader, left: int, tick: int) -> int:
 	predicted_waiting = false
 	_match_config(interpolator.config)
+	interpolator._match_cut()
 	var args := _args
 	args[0] = reader._bit_pos
 	args[1] = reader._end_bits
