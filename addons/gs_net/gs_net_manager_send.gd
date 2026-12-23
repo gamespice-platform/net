@@ -180,18 +180,15 @@ func _snapshot_workers() -> int:
 
 ## The native core for this snapshot, made the first time [member GSNetConfig.native] is on,
 ## or null for the GDScript path. Turned off, the behaviours it held are handed back.
-## The cores split a snapshot into the wire's 16 parts at most, so a lower
-## [member GSNetConfig.max_snapshot_parts] is GDScript's.
+## A core that does not keep a lower [member GSNetConfig.max_snapshot_parts] is let go, until [member GSNetConfig.native]
+## is turned off and on again.
 func _native_for_snapshot() -> Object:
-	var capped := config != null and config.snapshot_part_cap() < GSNetConfig.MAX_SNAPSHOT_PARTS
-	if config == null or not config.native or capped:
+	if config == null or not config.native:
 		if _native != null:
 			_reset_send_views()
 			_native = null
 			_native_tried = false
 			_native_note = "off"
-		if capped and config.native:
-			_native_note = "off: max_snapshot_parts is under the wire's 16"
 		return null
 	if _native == null and not _native_tried:
 		_native_tried = true
@@ -210,7 +207,18 @@ func _native_for_snapshot() -> Object:
 				GSLog.warn(CHANNEL, "native snapshots unavailable; GDScript in use", detail)
 			else:
 				GSLog.info(CHANNEL, "native snapshots unavailable; GDScript in use", detail)
+	if _native != null and not _core_keeps_part_cap(_native):
+		_reset_send_views()
+		_native = null
+		_native_note = "off: this library splits into the wire's 16 parts whatever max_snapshot_parts says"
 	return _native
+
+
+## Whether [param core] keeps [member GSNetConfig.max_snapshot_parts]. A library older than
+## [code]takes_part_cap[/code] always splits into up to the wire's 16, so it only does with no lower cap set.
+func _core_keeps_part_cap(core: Object) -> bool:
+	return (config.snapshot_part_cap() >= GSNetConfig.MAX_SNAPSHOT_PARTS
+		or core.has_method(&"takes_part_cap"))  # perf-lint: allow dynamic_call once a snapshot, only with a lower cap
 
 
 ## Installs a snapshot core a game made itself (same methods as [GSNetNative]'s), or with [param core] null keeps snapshots
@@ -268,6 +276,7 @@ func _send_snapshots_native(
 	core.begin_snapshot(identities, PackedInt64Array([
 		tick, int(context["now_ms"]), config.mtu, oldest_pending, workers,
 		GSNetIdentity.Authority.SHARED, config.native_reads, 1 if _core_reads_positions(core) else 0,
+		config.snapshot_part_cap(),
 	]))
 	_ph_begin_usec += Time.get_ticks_usec() - begin_at
 	var jobs: Array[SnapshotJob] = []

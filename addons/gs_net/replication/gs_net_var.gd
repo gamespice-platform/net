@@ -341,18 +341,24 @@ func differs(old_value: Variant, new_value: Variant) -> bool:
 		return not _values_equal(old_value, new_value)
 
 	if old_value is float and new_value is float:
-		return absf(float(old_value) - float(new_value)) > epsilon
+		return _past_epsilon(absf(float(old_value) - float(new_value)), old_value, new_value)
 
 	if old_value is Vector3 and new_value is Vector3:
-		return (old_value as Vector3).distance_to(new_value as Vector3) > epsilon
+		return _past_epsilon((old_value as Vector3).distance_to(new_value as Vector3), old_value, new_value)
 
 	if old_value is Vector2 and new_value is Vector2:
-		return (old_value as Vector2).distance_to(new_value as Vector2) > epsilon
+		return _past_epsilon((old_value as Vector2).distance_to(new_value as Vector2), old_value, new_value)
 
 	if old_value is int and new_value is int:
 		return absi(int(old_value) - int(new_value)) > int(epsilon)
 
 	return not _values_equal(old_value, new_value)
+
+
+## Whether [param apart] is past [member epsilon]. One that is not a number (a value became NaN, or stopped being
+## it) compares false with everything, so equality decides, as it does with no epsilon.
+func _past_epsilon(apart: float, old_value: Variant, new_value: Variant) -> bool:
+	return apart > epsilon or (is_nan(apart) and not _values_equal(old_value, new_value))
 
 
 ## [param value] as a receiver reads it after the wire, exactly: what a server collides or rewinds against when a client predicts from it.

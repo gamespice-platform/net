@@ -347,7 +347,48 @@ func _test_input_batches() -> void:
 	_check("a truncated batch keeps only the inputs it read whole",
 		partial.size() == 2 and partial[1].tick == 12)
 
+	# Hand-written: a step is a varint of up to 64 bits, whatever write_batch would send.
+	for step: int in [0x7FFFFFFFFFFFFFFF, 0xFFFFFFFF]:
+		var forged := GSNetWriter.new()
+		forged.write_uint(3, 4)
+		forged.write_uint(10, 32)
+		for i in range(3):
+			if i > 0:
+				forged.write_varint(step)
+			forged.write_float_range(0.0, 0.0, 0.5, 12)
+			DemoInput.new()._write(forged)
+		var bounded := GSNetInput.read_batch(GSNetReader.new(forged.to_bytes()),
+			func() -> GSNetInput: return DemoInput.new())
+		_check("a batch that steps %d ticks ends at the last tick 32 bits hold (%d read)" % [step, bounded.size()],
+			bounded.size() == 1 and bounded[0].tick == 10)
+
 	_input_batches_server_half(buffer, writer, read)
+	_unknown_ids_and_nan()
+
+
+## What a peer or a broken value can send that no honest one does.
+func _unknown_ids_and_nan() -> void:
+	var registry := GSNetMessageRegistry.new()
+	# An id is 32 bits the peer chose: a new one each message must not grow this end for good.
+	var flood := GSNetMessageRegistry.SKIPPED_NOTED_MAX * 4
+	for i in range(flood):
+		var unlike := GSNetWriter.new()
+		unlike.write_uint(900000 + i, GSNetMessageRegistry.ID_BITS)
+		unlike.write_varint(0)
+		registry.decode(unlike.to_reader(), 3, true)
+	var noted: Dictionary = registry._skipped_noted.get(3, {})
+	_check("%d unknown ids from one peer are all counted and only %d remembered" % [flood, noted.size()],
+		registry.skipped == flood and noted.size() == GSNetMessageRegistry.SKIPPED_NOTED_MAX)
+	registry.forget_peer(3)
+	_check("a peer that leaves takes its remembered ids along", not registry._skipped_noted.has(3))
+
+	# A distance to or from NaN is NaN, which is past no epsilon: the change must still be reported.
+	var loose := GSNetVar.make(&"loose", GSNetVar.Type.FLOAT).with_epsilon(0.01)
+	_check("an epsilon reports a value that becomes NaN, and one that stops being it",
+		loose.differs(1.0, NAN) and loose.differs(NAN, 1.0)
+			and loose.differs(Vector3.ONE, Vector3(1, NAN, 1)) and loose.differs(Vector3(1, NAN, 1), Vector3.ONE)
+			and loose.differs(Vector2.ONE, Vector2(NAN, 1)) and loose.differs(Vector2(NAN, 1), Vector2.ONE))
+	_check("an epsilon does not report an unchanged infinity", not loose.differs(INF, INF) and not loose.differs(1.0, 1.001))
 
 
 ## The server says how early each client's commands arrive and the clock steers by it (a control

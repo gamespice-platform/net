@@ -24,6 +24,9 @@ const MAX_NAME_BYTES := 128
 ## bits must not cause an allocation.
 const MAX_BODY_BITS := 1 << 24
 
+## Unknown message ids remembered (and logged) per peer. Past it they are still counted in [member skipped].
+const SKIPPED_NOTED_MAX := 64
+
 ## Wire features beyond the messages, as bits of one varint appended to the schema table.
 const FEATURE_UNCHANGED_RUNS := 1
 
@@ -60,8 +63,10 @@ var _refused: Dictionary = {}
 
 ## Messages skipped because this end did not have their type -- the unknown traffic a
 ## peer one build ahead sends. Counted rather than logged each time, and logged once per
-## id per peer at DEBUG.
+## id per peer at DEBUG, for the first [constant SKIPPED_NOTED_MAX] ids of a peer.
 var skipped: int = 0
+
+## peer_id -> {id: true}, the skipped ids already logged. An id is 32 bits the peer chose, so it is bounded.
 var _skipped_noted: Dictionary = {}
 
 
@@ -424,9 +429,7 @@ func refusal_of(peer_id: int) -> GSError:
 func forget_peer(peer_id: int) -> void:
 	_peers.erase(peer_id)
 	_refused.erase(peer_id)
-	for key in _skipped_noted.keys():
-		if int(String(key).get_slice(":", 0)) == peer_id:
-			_skipped_noted.erase(key)
+	_skipped_noted.erase(peer_id)
 
 
 func id_of(type_name: StringName) -> int:
@@ -522,9 +525,9 @@ func decode(
 
 	if blocked or not _by_id.has(id):
 		skipped += 1
-		var note_key := "%d:%d" % [from_peer_id, id]
-		if not _skipped_noted.has(note_key):
-			_skipped_noted[note_key] = true
+		var noted: Dictionary = _skipped_noted.get_or_add(from_peer_id, {})
+		if noted.size() < SKIPPED_NOTED_MAX and not noted.has(id):
+			noted[id] = true
 			GSLog.debug(CHANNEL, "skipped a message type this end does not have", {
 				"peer": from_peer_id, "id": id, "bits": bits,
 			})

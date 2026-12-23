@@ -426,7 +426,7 @@ func _test_native() -> void:
 	_native_interest_match(loaded)
 	_native_toggle_resends(loaded)
 	_native_installed_core(loaded)
-	_native_part_cap()
+	_native_part_cap(loaded)
 	_native_library_for_platform()
 
 
@@ -513,13 +513,32 @@ func _native_toggle_resends(loaded: bool) -> void:
 				and _first_difference(forgot["normal_states"], toggled["normal_states"]) == ""))
 
 
-## max_snapshot_parts under the wire's 16 holds with config.native on too: the cores know only 16.
-func _native_part_cap() -> void:
-	var serial: Dictionary = _threads_scenario("NativeOnePartOff", 0, false, "onepart")
-	var native: Dictionary = _threads_scenario("NativeOnePartOn", 0, false, "onepart", true)
-	var differs := _first_difference(serial["payloads"], native["payloads"])
-	_check("native, max_snapshot_parts 1: the same payloads %s as GDScript (%s)" % [differs, native["native_note"]],
-		(serial["payloads"] as Array).size() > 100 and differs == "")
+## max_snapshot_parts under the wire's 16 holds in the native core too, and does not turn it off.
+func _native_part_cap(loaded: bool) -> void:
+	var free: Dictionary = _threads_scenario("NativePartsFree", 0, false)
+	for cap: String in ["onepart", "twoparts"]:
+		var serial: Dictionary = _threads_scenario("NativeOff" + cap, 0, false, cap)
+		var native: Dictionary = _threads_scenario("NativeOn" + cap, 0, false, cap, true)
+		var differs := _first_difference(serial["payloads"], native["payloads"])
+		_check("native, max_snapshot_parts %s: built natively (%s), the same payloads %s as GDScript" % [
+				cap, native["native_note"], differs],
+			(serial["payloads"] as Array).size() > 100 and differs == ""
+				and _first_difference(serial["normal_states"], native["normal_states"]) == ""
+				and (not loaded or str(native["native_note"]).begins_with("on")))
+		if cap == "onepart":  # this run never needs a third part, so two is only a plain comparison
+			_check("native, max_snapshot_parts %s: the cap is met in this run" % cap,
+				_first_difference(free["payloads"], serial["payloads"]) != "")
+	# A core from before takes_part_cap is let go rather than allowed past a lower cap.
+	var host := GSNetManager.new()
+	host.config = GSNetConfig.new()
+	host.registry = GSNetRegistry.new(true, 1)
+	var old_core := RefCounted.new()
+	host.set_native_core(old_core, "old")
+	var kept := host._native_for_snapshot() == old_core
+	host.config.max_snapshot_parts = 4
+	_check("native: a core without takes_part_cap is used at the wire's 16 parts and not under it (%s)" % host.native_note(),
+		kept and host._native_for_snapshot() == null and host.native_note().begins_with("off"))
+	host.free()
 
 
 ## A core the game made and installed with set_native_core sends what GDScript sends; null

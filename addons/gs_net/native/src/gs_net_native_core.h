@@ -349,6 +349,7 @@ class GSNetNativeCore : public RefCounted {
 	int64_t _tick = 0;
 	int64_t _now_ms = 0;
 	int64_t _mtu = 1200;
+	int64_t _max_parts = 16;
 	int64_t _oldest_pending = 0;
 	int64_t _authority_shared = 0;
 	bool _open = false;
@@ -425,7 +426,8 @@ public:
 	static int64_t abi_version();
 
 	/// Opens a snapshot: reads every identity's behaviours once, on this thread.
-	/// [param params]: tick, now_ms, mtu, oldest pending tick, workers, Authority.SHARED's value.
+	/// [param params]: tick, now_ms, mtu, oldest pending tick, workers, Authority.SHARED's value,
+	/// native_reads, whether the core reads positions, the most parts a snapshot may take (absent: the wire's 16).
 	void begin_snapshot(const Array &identities, const PackedInt64Array &params);
 	/// Queues one peer's build. [param info]: peer_id, acked_tick, strict, compact, remaining bytes,
 	/// send_lead, lead.x, lead.y, then the acked ring (ABI 4): its size n and n ticks
@@ -436,6 +438,8 @@ public:
 	void set_interest(const Dictionary &cfg);
 	/// Whether set_interest reads a "vis" tree (GSNetVisibility.native_dict). Its presence is the check.
 	static bool visibility_supported();
+	/// Whether begin_snapshot reads the part cap. Its presence is the check.
+	static bool takes_part_cap();
 	/// Marks every peer's cached relevance as old (what a test does to GSNetInterest._cache's at_ms).
 	void expire_interest();
 	/// submit_peer for a peer whose candidates the library works out: [param observer] is its entity or null,

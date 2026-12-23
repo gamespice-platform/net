@@ -115,6 +115,9 @@ func _to_string() -> String:
 ## Most inputs one batch carries. Four bits of count.
 const BATCH_MAX := 15
 
+## The highest tick a batch can hold: its first tick is written in 32 bits.
+const MAX_TICK := 0xFFFFFFFF
+
 ## Writes [param inputs] (oldest first, ticks ascending) as one batch: a count, the first tick in full
 ## and each later one as the step from the one before, then each input's delta and fields.
 static func write_batch(writer: GSNetWriter, inputs: Array) -> void:
@@ -136,7 +139,8 @@ static func write_batch(writer: GSNetWriter, inputs: Array) -> void:
 
 ## Reads what [method write_batch] wrote, building each input with [param make] (a [Callable] returning
 ## a new instance of the game's subclass). Oldest first. Untrusted: the count is four bits, a tick step
-## is at least one, and a batch that runs out part-way returns what was read whole before it.
+## is at least one, a batch that runs out part-way returns what was read whole before it, and one that steps past
+## the 32 bits a first tick is written in ends there.
 static func read_batch(reader: GSNetReader, make: Callable) -> Array[GSNetInput]:
 	var out: Array[GSNetInput] = []
 	var count := reader.read_uint(4)
@@ -146,7 +150,11 @@ static func read_batch(reader: GSNetReader, make: Callable) -> Array[GSNetInput]
 		if tick < 0:
 			tick = reader.read_uint(32)
 		else:
-			tick += maxi(1, reader.read_varint())
+			# Bounded first: a varint holds 64 bits, so the sum could wrap to a tick before the last one.
+			var step := maxi(1, reader.read_varint())
+			if step > MAX_TICK - tick:
+				break
+			tick += step
 
 		var input: GSNetInput = make.call()  # perf-lint: allow dynamic_call the input factory is a Callable the game supplies
 		input.tick = tick

@@ -342,6 +342,8 @@ func _skip_guests(lead: int, count: int = 4) -> Array[GSNetManager]:
 		guest.config.skip_matching_replays = skip
 		# Both deferred: a skip needs the prediction still in the properties when it decides.
 		guest.config.reconcile_once_per_frame = true
+		# A flush that a busy box made dear would put the next ones off, for one client and not the other.
+		guest.config.replay_time_share = 0.0
 		add_child(guest)
 		var _set := guest.setup()
 		guests.append(guest)

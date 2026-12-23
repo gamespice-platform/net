@@ -154,23 +154,28 @@ bool val_equal(const Val &a, const Val &b) {
 	}
 }
 
+// Whether a distance is past the epsilon; one that is not a number leaves it to equality (GSNetVar._past_epsilon).
+bool past_epsilon(double apart, const Decl &d, const Val &old, const Val &cur) {
+	return apart > d.epsilon || (std::isnan(apart) && !val_equal(old, cur));
+}
+
 // GSNetVar.differs.
 bool differs(const Decl &d, const Val &old, const Val &cur) {
 	if (d.epsilon <= 0.0) {
 		return !val_equal(old, cur);
 	}
 	if (old.vt == Variant::FLOAT && cur.vt == Variant::FLOAT) {
-		return std::fabs(old.u.f - cur.u.f) > d.epsilon;
+		return past_epsilon(std::fabs(old.u.f - cur.u.f), d, old, cur);
 	}
 	if (old.vt == Variant::VECTOR3 && cur.vt == Variant::VECTOR3) {
 		Vector3 a(old.u.v[0], old.u.v[1], old.u.v[2]);
 		Vector3 b(cur.u.v[0], cur.u.v[1], cur.u.v[2]);
-		return double(a.distance_to(b)) > d.epsilon;
+		return past_epsilon(double(a.distance_to(b)), d, old, cur);
 	}
 	if (old.vt == Variant::VECTOR2 && cur.vt == Variant::VECTOR2) {
 		Vector2 a(old.u.v[0], old.u.v[1]);
 		Vector2 b(cur.u.v[0], cur.u.v[1]);
-		return double(a.distance_to(b)) > d.epsilon;
+		return past_epsilon(double(a.distance_to(b)), d, old, cur);
 	}
 	if (old.vt == Variant::INT && cur.vt == Variant::INT) {
 		int64_t diff = int64_t(uint64_t(old.u.i) - uint64_t(cur.u.i));
@@ -840,6 +845,7 @@ void GSNetNativeCore::begin_snapshot(const Array &identities, const PackedInt64A
 	_tick = params.size() > 0 ? params[0] : 0;
 	_now_ms = params.size() > 1 ? params[1] : 0;
 	_mtu = params.size() > 2 ? params[2] : 1200;
+	_max_parts = params.size() > 8 ? CLAMP(params[8], int64_t(1), int64_t(MAX_PARTS)) : MAX_PARTS;
 	_oldest_pending = params.size() > 3 ? params[3] : 0;
 	int workers = params.size() > 4 ? int(params[4]) : 0;
 	_authority_shared = params.size() > 5 ? params[5] : 1;
@@ -1105,6 +1111,10 @@ std::shared_ptr<const VisTree> GSNetNativeCore::_vis_tree(const Dictionary &d, c
 	}
 	ERR_FAIL_COND_V_MSG(!ok, nullptr, "GSNetNativeCore.set_interest: a malformed vis tree, ignored.");
 	return g;
+}
+
+bool GSNetNativeCore::takes_part_cap() {
+	return true;
 }
 
 bool GSNetNativeCore::visibility_supported() {
@@ -1672,7 +1682,7 @@ void GSNetNativeCore::_run_job(Job *job) {
 				at += _state_bits(*identity->behaviours[b], masks[b], at);
 			}
 			if (at > limit_bits) {
-				if (parts.size() >= MAX_PARTS) {
+				if (int64_t(parts.size()) >= _max_parts) {
 					job->starved++;
 					continue;
 				}
@@ -1710,7 +1720,7 @@ void GSNetNativeCore::_run_job(Job *job) {
 		int64_t bits = tail_bits(runs);
 		if (parts.back().bit_length() + bits <= limit_bits + TRAILER_BITS) {
 			tail_part = int(parts.size()) - 1;
-		} else if (parts.size() < MAX_PARTS) {
+		} else if (int64_t(parts.size()) < _max_parts) {
 			parts.emplace_back();
 			_begin_part(parts.back());
 			counts.push_back(0);
@@ -1908,6 +1918,7 @@ Dictionary GSNetNativeCore::describe() {
 
 void GSNetNativeCore::_bind_methods() {
 	ClassDB::bind_static_method("GSNetNativeCore", D_METHOD("abi_version"), &GSNetNativeCore::abi_version);
+	ClassDB::bind_static_method("GSNetNativeCore", D_METHOD("takes_part_cap"), &GSNetNativeCore::takes_part_cap);
 	ClassDB::bind_static_method("GSNetNativeCore", D_METHOD("visibility_supported"), &GSNetNativeCore::visibility_supported);
 	ClassDB::bind_method(D_METHOD("begin_snapshot", "identities", "params"), &GSNetNativeCore::begin_snapshot);
 	ClassDB::bind_method(D_METHOD("submit_peer", "relevant", "info", "accumulators", "starved_ticks"), &GSNetNativeCore::submit_peer);
