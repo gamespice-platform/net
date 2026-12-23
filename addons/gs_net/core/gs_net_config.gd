@@ -164,6 +164,11 @@ static var native_submit_batch := true
 ## predicted tick produced.
 @export var skip_matching_replays: bool = false
 
+## The most of a client's time replays may take, with [member reconcile_once_per_frame]. After a flush that
+## cost over 4 ms the next one waits until replays are back under this share (0.25 s at most) and then
+## replays once from the newest snapshot. 0 never waits.
+@export_range(0.0, 1.0, 0.05) var replay_time_share: float = 0.25
+
 ## Whether [method GSNetManager.predict_tick] rounds each input to the wire
 ## ([method GSNetInput.round_trip]) before it is simulated, so the prediction runs on
 ## the command the server decodes. On by default; off only to measure what it costs not to.

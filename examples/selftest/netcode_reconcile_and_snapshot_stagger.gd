@@ -145,7 +145,25 @@ func _test_reconcile_once_per_frame() -> void:
 	_check("nothing moves before the flush", untouched)
 	_check("and both land in the same place (worst %.6f m apart)" % worst_apart, worst_apart < 1e-4)
 
+	host.server_tick(TICKS + 1)
+	_check_dear_flush_holds(guests[1], moving[1], wire)
 	_free_managers([host] + guests)
+
+
+## [member GSNetConfig.replay_time_share]: after a dear flush the next snapshot waits, with the prediction kept.
+func _check_dear_flush_holds(guest: GSNetManager, mover: Movement, wire: Array[PackedByteArray]) -> void:
+	for payload in wire:
+		var _r := guest.receive_snapshot(payload)
+	var predicted := mover.position
+	guest._note_flush_cost(1000)
+	_check("a cheap flush holds nothing back", guest._replay_due_usec == 0)
+	guest._note_flush_cost(10_000_000)
+	guest.flush_reconcile()
+	_check("after a dear one the snapshot waits", guest._pending_reconcile.size() == 1)
+	_check("and the prediction stands meanwhile", mover.position == predicted)
+	guest._replay_due_usec = 1
+	guest.flush_reconcile()
+	_check("and is reconciled once it is due", guest._pending_reconcile.is_empty())
 
 
 func _once_mirrors(guests: Array[GSNetManager], on_server: GSNetIdentity) -> Array[Movement]:

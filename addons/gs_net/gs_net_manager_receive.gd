@@ -227,8 +227,9 @@ func _apply_entity(
 				waiting[0] = identity
 				waiting[1] = tick
 				waiting[2] = values
+				waiting[3] = false
 			else:
-				_pending_reconcile[identity.net_id] = [identity, tick, values]  # perf-lint: allow alloc once per entity per flush, the flush consumes it
+				_pending_reconcile[identity.net_id] = [identity, tick, values, false]  # perf-lint: allow alloc once per entity per flush, the flush consumes it
 		else:
 			_reconcile(identity, tick, values)
 	elif not values.is_empty():
@@ -304,6 +305,41 @@ func _interpolated_baseline(identity: GSNetIdentity) -> Dictionary:
 			if declaration.interpolate and baseline.has(declaration.property):
 				values[declaration.property] = baseline[declaration.property]
 	return values
+
+
+## Whether the waiting reconciles are put off because the last flush was dear ([member GSNetConfig.replay_time_share]).
+func _replays_held() -> bool:
+	if _replay_due_usec == 0:
+		return false
+	if Time.get_ticks_usec() >= _replay_due_usec:
+		_replay_due_usec = 0
+		return false
+	return true
+
+
+## Keeps the waiting reconciles for a later flush. Reading a snapshot ran [code]_net_state_applied[/code] with the
+## server's older state, so each is handed the prediction back, as a skipped replay does.
+func _hold_reconciles() -> void:
+	_flushes_held += 1
+	for net_id: int in _pending_reconcile:
+		var entry: Array = _pending_reconcile[net_id]  # perf-lint: allow untyped_array the queue entry [method flush_reconcile] reads
+		if entry[3]:
+			continue
+		entry[3] = true
+		var identity: GSNetIdentity = registry.get_identity(net_id)
+		if identity == null or identity != entry[0]:
+			continue
+		for behaviour in identity.behaviours:
+			behaviour._net_state_applied(int(entry[1]))
+
+
+## Sets when the next flush may run from what this one cost.
+func _note_flush_cost(spent_usec: int) -> void:
+	var share := config.replay_time_share
+	if share <= 0.0 or share >= 1.0 or spent_usec < REPLAY_FREE_USEC:
+		return
+	var wait := int(float(spent_usec) * (1.0 - share) / share)
+	_replay_due_usec = Time.get_ticks_usec() + mini(wait, REPLAY_HOLD_MAX_USEC)
 
 
 func _reconcile(identity: GSNetIdentity, tick: int, values: Dictionary) -> void:

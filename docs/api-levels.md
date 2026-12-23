@@ -32,3 +32,4 @@
 | 40 | GSNetSnapshotBatch.bind_state_copies (declarations a _net_state_applied only copies into another object, done by the state mirror) |
 | 41 | GSNetInterpolator.view_targets (a firing command's targets named by their own sample pair and ease, in one gs-sim call) |
 | 42 | GSNetInterpolator.view_roster_targets (view_targets over a roster gs-sim keeps, so no caller lists its living players for a shot) |
+| 43 | GSNetConfig.replay_time_share (after a dear reconcile flush the next waits, so replays keep to a share of the time) |

@@ -178,6 +178,7 @@ func stop() -> void:
 	_receiving_total = 0
 	_seen_ticks.clear()
 	_pending_reconcile.clear()
+	_replay_due_usec = 0
 
 	if registry != null:
 		registry.clear()
@@ -561,6 +562,10 @@ func _apply_snapshot(payload: PackedByteArray) -> GSResult:
 func flush_reconcile() -> void:
 	if _pending_reconcile.is_empty():
 		return
+	if _replays_held():
+		_hold_reconciles()
+		return
+	var started := Time.get_ticks_usec()
 	var waiting := _pending_reconcile
 	_pending_reconcile = _reconcile_spare
 	for net_id: int in waiting:
@@ -572,6 +577,7 @@ func flush_reconcile() -> void:
 		_reconcile(identity, int(entry[1]), entry[2])
 	waiting.clear()
 	_reconcile_spare = waiting
+	_note_flush_cost(Time.get_ticks_usec() - started)
 
 
 func _forget_entity(net_id: int) -> void:
@@ -698,6 +704,7 @@ func describe() -> Dictionary:
 		d["prediction"] = predictor.describe()
 		if config != null and config.reconcile_once_per_frame:
 			d["prediction"]["coalesced"] = _reconciles_coalesced
+			d["prediction"]["flushes_held"] = _flushes_held
 	if history != null:
 		d["lag_compensation"] = history.describe()
 

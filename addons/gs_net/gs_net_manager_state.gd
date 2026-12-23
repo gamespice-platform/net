@@ -141,7 +141,7 @@ var _input_buffers: Dictionary = {}
 ## Local input history, on a client.
 var _local_inputs: GSNetInput.Buffer = null
 
-## net_id -> [identity, tick, values]: the newest snapshot's state for each predicted entity,
+## net_id -> [identity, tick, values, held]: the newest snapshot's state for each predicted entity,
 ## waiting for [method flush_reconcile] ([member GSNetConfig.reconcile_once_per_frame]).
 var _pending_reconcile: Dictionary[int, Array] = {}
 
@@ -154,6 +154,18 @@ const _NO_PENDING: Array = []
 
 ## Reconciliations a flush saved by keeping only the newest snapshot's, for [method describe].
 var _reconciles_coalesced: int = 0
+
+## Flushes under this cost never hold the next one back ([member GSNetConfig.replay_time_share]).
+const REPLAY_FREE_USEC := 4000
+
+## The longest a snapshot waits for its reconcile, whatever the last one cost.
+const REPLAY_HOLD_MAX_USEC := 250000
+
+## When the next flush may run, in [method Time.get_ticks_usec]; 0 when nothing holds it back.
+var _replay_due_usec: int = 0
+
+## Flushes put off by [member GSNetConfig.replay_time_share], for [method describe].
+var _flushes_held: int = 0
 
 # perf_counters(): running totals, never reset, so any reader can difference two reads.
 var _perf_snapshots: int = 0
