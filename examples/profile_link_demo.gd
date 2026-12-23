@@ -4,7 +4,7 @@ extends Node
 ## Run: [code]godot --headless --path . res://examples/profile_link_demo.tscn[/code]
 
 const SECTIONS := 6
-const CHECKS := 42
+const CHECKS := 46
 const BASE := "user://profile_link_demo"
 
 var _passed := 0
@@ -229,6 +229,10 @@ func _test_bad_requests() -> void:
 		"bad value": GSNetProfileLink.encode_body(_req("set", "health", "lots")),
 		"out of range": GSNetProfileLink.encode_body(_req("set", "health", 99999)),
 		"unknown key": GSNetProfileLink.encode_body(_req("set", "wings", 2)),
+		"NaN value": GSNetProfileLink.encode_body(_req("set", "speed", NAN)),
+		"infinite value": GSNetProfileLink.encode_body(_req("set", "speed", INF)),
+		"negative infinite value": GSNetProfileLink.encode_body(_req("set", "speed", -INF)),
+		"overflowing float text": GSNetProfileLink.encode_body(_req("set", "speed", 1.5)).replace("f:1.5", "f:1e999"),
 		"object smuggled": '{"type":"Dictionary","args":[["op","value"],["set",{"type":"Object","class":"Node","props":{}}]]}',
 	}
 	for name in cases:
@@ -236,7 +240,7 @@ func _test_bad_requests() -> void:
 		_check(not res.ok, "%s is a GSResult error" % name)
 	_pump()
 	_check(w["clients"][11]["replies"].size() == cases.size(), "every one was answered")
-	_check(_health(w["rt"]) == 50, "nothing was applied")
+	_check(_health(w["rt"]) == 50 and w["rt"].revision("npc", "zombie") == 0, "nothing was applied")
 	var tiny := link.handle_from_peer(11, GSNetProfileLink.encode_body({}))
 	_check(not tiny.ok, "an empty request is refused")
 	GSNetProfileLink.max_request_bytes = 16
