@@ -128,6 +128,12 @@ func near_ids(net_ids: PackedInt64Array, property: StringName, at: Vector3, reac
 	return _native.near_ids(net_ids, property, at, reach_sq) if _native_drawn and _native.has_method(&"near_ids") else null
 
 
+## [method near_ids] within [param near_sq], each read where a view had it ([method value_between] of [param older] and [param newer], or [method value_at] when [param older] is negative, at [param render_tick])
+## and left out farther than [param reach_sq] from [param at]: rows `[index, 1, x, y, z]`, or `[index, 0, 0, 0, 0]` for one with no such reading, which the caller places. Null without [method keeps_draws] or on an older library.
+func near_between(net_ids: PackedInt64Array, property: StringName, at: Vector3, near_sq: float, reach_sq: float, older: int, newer: int, render_tick: float, cut: float = 0.0) -> Variant:
+	return _native.near_between(net_ids, property, at, near_sq, reach_sq, older, newer, render_tick, cut) if _native_drawn and _native.has_method(&"near_between") else null
+
+
 ## The targets a firing command names, in [param net_ids] order: `[id, tick - older, newer - older]`, with the ease `x, y, z` appended when the last draw sat off its line. [param bodies] is where each stands, [param feet] its [param property] now; docs/native.md lists the ten numbers of [param shot]. Null without [method keeps_draws] or on an older library.
 func view_targets(net_ids: PackedInt64Array, bodies: PackedVector3Array, feet: PackedVector3Array, property: StringName, eye: Vector3, aim: Vector3, shot: PackedFloat64Array) -> Variant:
 	return _native.view_targets(net_ids, bodies, feet, property, eye, aim, shot) if _native_drawn and _native.has_method(&"view_targets") else null
@@ -501,7 +507,7 @@ func _blend(older: Dictionary, newer: Dictionary, alpha: float) -> Dictionary:
 		elif kind == TYPE_VECTOR3 and typeof(to_value) == TYPE_VECTOR3:
 			out[property] = (from_value as Vector3).lerp(to_value as Vector3, alpha)
 		else:
-			out[property] = _blend_value(from_value, to_value, alpha)
+			out[property] = GSNetInterpTrack.blend_value(from_value, to_value, alpha)
 
 	# Properties present only in the older sample are carried through: a delta only
 	# names what changed, so absence means unchanged.
@@ -511,32 +517,6 @@ func _blend(older: Dictionary, newer: Dictionary, alpha: float) -> Dictionary:
 				out[property] = older[property]
 
 	return out
-
-
-static func _blend_value(from_value: Variant, to_value: Variant, alpha: float) -> Variant:
-	if typeof(from_value) != typeof(to_value):
-		return to_value
-
-	if from_value is float:
-		return lerpf(from_value, to_value, alpha)
-
-	if from_value is Vector3:
-		return (from_value as Vector3).lerp(to_value as Vector3, alpha)
-
-	if from_value is Vector2:
-		return (from_value as Vector2).lerp(to_value as Vector2, alpha)
-
-	if from_value is Quaternion:
-		# Spherical, not linear: a linear blend of quaternions is not a rotation and
-		# the result is a shortest-path arc only by accident.
-		return (from_value as Quaternion).slerp(to_value as Quaternion, alpha)
-
-	if from_value is Color:
-		return (from_value as Color).lerp(to_value as Color, alpha)
-
-	# Discrete. Switch at the midpoint so the change happens once, at a predictable
-	# moment, rather than on the first or last frame of the interval.
-	return to_value if alpha >= 0.5 else from_value
 
 
 ## Applies interpolated values to an entity's behaviours.

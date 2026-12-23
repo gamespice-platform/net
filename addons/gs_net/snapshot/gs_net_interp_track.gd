@@ -176,3 +176,30 @@ func build_plan(behaviours: Array[GSNetBehaviour]) -> void:
 			if declaration.interpolate:
 				props.append(declaration.property)
 		plan_props.append(props)
+
+
+## [param from_value] to [param to_value] at [param alpha]; a discrete type switches at the midpoint.
+static func blend_value(from_value: Variant, to_value: Variant, alpha: float) -> Variant:
+	if typeof(from_value) != typeof(to_value):
+		return to_value
+
+	if from_value is float:
+		return lerpf(from_value, to_value, alpha)
+
+	if from_value is Vector3:
+		return (from_value as Vector3).lerp(to_value as Vector3, alpha)
+
+	if from_value is Vector2:
+		return (from_value as Vector2).lerp(to_value as Vector2, alpha)
+
+	if from_value is Quaternion:
+		# Spherical, not linear: a linear blend of quaternions is not a rotation and
+		# the result is a shortest-path arc only by accident.
+		return (from_value as Quaternion).slerp(to_value as Quaternion, alpha)
+
+	if from_value is Color:
+		return (from_value as Color).lerp(to_value as Color, alpha)
+
+	# Discrete. Switch at the midpoint so the change happens once, at a predictable
+	# moment, rather than on the first or last frame of the interval.
+	return to_value if alpha >= 0.5 else from_value

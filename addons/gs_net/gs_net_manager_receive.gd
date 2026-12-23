@@ -89,6 +89,8 @@ func _apply_snapshot_entities(reader: GSNetReader, count: int, tick: int) -> GSR
 		# The native batch takes every entity it holds; one it does not is the script's, below.
 		if batch != null and not reader.exhausted:
 			left = batch.apply(interpolator, reader, left, tick)
+			if batch.predicted_waiting:
+				_queue_predicted(batch, tick)
 			if left == 0:
 				break
 		left -= 1
@@ -216,20 +218,7 @@ func _apply_entity(
 
 	if identity.predicted:
 		if config.reconcile_once_per_frame:
-			# The newest tick wins; `values` is the server's whole state (absent filled from
-			# what came before), so an older snapshot's has nothing the newer one lacks.
-			var waiting: Array = _pending_reconcile.get(identity.net_id, _NO_PENDING)
-			if not waiting.is_empty():
-				if int(waiting[1]) > tick:
-					return GSResult.success(tick)
-				_reconciles_coalesced += 1
-				# Only this queue holds the entry: refilled in place for the newer tick.
-				waiting[0] = identity
-				waiting[1] = tick
-				waiting[2] = values
-				waiting[3] = false
-			else:
-				_pending_reconcile[identity.net_id] = [identity, tick, values, false]  # perf-lint: allow alloc once per entity per flush, the flush consumes it
+			_queue_reconcile(identity, tick, values)
 		else:
 			_reconcile(identity, tick, values)
 	elif not values.is_empty():
@@ -238,14 +227,56 @@ func _apply_entity(
 	return GSResult.success(tick)
 
 
-## The unchanged list in a snapshot part's tail (see [method _write_unchanged_tail]): every id in it applied as an entity with an empty body. An id this client does not hold is skipped; there is nothing to step over. Leaves the reader at the part trailer.
+## Leaves [param identity]'s reconcile against [param values] at [param tick] for [method flush_reconcile]. The newest tick wins: `values` is the
+## server's whole state (absent filled from what came before), so an older snapshot's has nothing the newer one lacks.
+func _queue_reconcile(identity: GSNetIdentity, tick: int, values: Dictionary) -> void:  # perf-lint: allow untyped_array the state dictionary every reconcile takes
+	var waiting: Array = _pending_reconcile.get(identity.net_id, _NO_PENDING)  # perf-lint: allow untyped_array the queue entry [method flush_reconcile] reads
+	if waiting.is_empty():
+		_pending_reconcile[identity.net_id] = [identity, tick, values, false]  # perf-lint: allow alloc once per entity per flush, the flush consumes it
+		return
+	if int(waiting[1]) > tick:
+		return
+	_reconciles_coalesced += 1
+	# Only this queue holds the entry: refilled in place for the newer tick.
+	waiting[0] = identity
+	waiting[1] = tick
+	waiting[2] = values
+	waiting[3] = false
+
+
+## Queues the predicted entities [param batch] just applied, as [method _apply_entity] does one.
+func _queue_predicted(batch: GSNetSnapshotBatch, tick: int) -> void:
+	var rows := batch.take_predicted()
+	for i in range(0, rows.size() - 1, 2):
+		var identity := registry.get_identity(int(rows[i]))
+		if identity != null:
+			_queue_reconcile(identity, tick, rows[i + 1])
+
+
 ## [method _apply_unchanged_tail]'s id list and repeat batch, cleared and refilled per snapshot
 ## rather than made. Packed arrays copy on write, so a callee that keeps one keeps its own.
 var _tail_ids := PackedInt32Array()
 var _tail_repeat := PackedInt64Array()
 
 
+## The unchanged list in a snapshot part's tail (see [method _write_unchanged_tail]): every id in it applied as an entity with an empty body. An id this client does not hold is skipped; there is nothing to step over. Leaves the reader at the part trailer.
 func _apply_unchanged_tail(reader: GSNetReader, tick: int) -> GSResult:
+	var native: GSNetSnapshotBatch = interpolator.snapshot_batch if interpolator != null else null
+	if native != null and not reader.exhausted:
+		var out := native.apply_tail(interpolator, reader, tick, UNCHANGED_TAIL_MARK, MAX_UNCHANGED_LISTED)
+		if not out.is_empty():
+			if native.predicted_waiting:
+				_queue_predicted(native, tick)
+			# What it does not hold is the script's, as is an entity with no sample to repeat.
+			_tail_ids.clear()
+			var others_end := 4 + out[3]
+			for i in range(4, others_end):
+				_tail_ids.append(out[i])
+			for i in range(others_end, out.size()):
+				_push_baseline(out[i], tick)
+			var applied := _apply_listed(tick)
+			return GSResult.success(out[1]) if applied.ok else applied
+
 	var mark := reader.read_uint(8)
 	if not reader.ok() or mark != UNCHANGED_TAIL_MARK:
 		return GSResult.fail(GSError.CODE_PARSE, "Bad snapshot tail.", "mark %d" % mark)  # perf-lint: allow string_build error path
@@ -270,6 +301,11 @@ func _apply_unchanged_tail(reader: GSNetReader, tick: int) -> GSResult:
 		cursor = first + length
 
 	# Read whole before applying any: a list that turns out truncated must change nothing.
+	return _apply_listed(tick)
+
+
+## Applies the entities of [member _tail_ids] as unchanged at [param tick]. Success with how many are listed.
+func _apply_listed(tick: int) -> GSResult:
 	var batch := config.batch_unchanged
 	_tail_repeat.clear()
 	for net_id in _tail_ids:
@@ -288,12 +324,19 @@ func _apply_unchanged_tail(reader: GSNetReader, tick: int) -> GSResult:
 
 	if not _tail_repeat.is_empty():
 		for net_id in interpolator.push_repeat_batch(_tail_repeat, tick):
-			# No earlier sample to repeat: the ordinary push.
-			var values := _interpolated_baseline(registry.get_identity(net_id))
-			if not values.is_empty():
-				interpolator.push(net_id, tick, values)
+			_push_baseline(net_id, tick)
 
 	return GSResult.success(_tail_ids.size())
+
+
+## The ordinary push of a still entity, for one with no earlier sample to repeat.
+func _push_baseline(net_id: int, tick: int) -> void:
+	var identity := registry.get_identity(net_id)
+	if identity == null:
+		return
+	var values := _interpolated_baseline(identity)
+	if not values.is_empty():
+		interpolator.push(net_id, tick, values)
 
 
 ## What the server last SENT for [param identity]'s interpolated properties, as [method _apply_entity] hands the interpolator.
