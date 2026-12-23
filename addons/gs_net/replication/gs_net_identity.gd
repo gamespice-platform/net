@@ -142,6 +142,7 @@ func _ready() -> void:
 ## is a child of the entity.
 func _collect_behaviours() -> void:
 	behaviours.clear()
+	history_seen = -1
 
 	var root := entity if entity != null else self
 	_collect_from(root)
@@ -292,6 +293,10 @@ func is_position_frozen() -> bool:
 func thaw_position() -> void:
 	_position_frozen = false
 
+
+## [GSNetHistory]'s list of the behaviours that add state to a sample, and how many [member behaviours] it was made from.
+var history_behaviours: Array[GSNetBehaviour] = []
+var history_seen: int = -1
 
 var _frozen_position: Vector3 = Vector3.ZERO
 var _position_frozen: bool = false

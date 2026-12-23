@@ -28,7 +28,6 @@ addons/gs_net/gs_net_manager.gd::remove_peer::alloc	1
 addons/gs_net/gs_net_manager.gd::start::alloc	1
 addons/gs_net/gs_net_manager_ack.gd::receive_ack::alloc	1
 addons/gs_net/gs_net_manager_ack.gd::receive_ack::string_build	1
-addons/gs_net/gs_net_manager_receive.gd::<members>::untyped_array	1
 addons/gs_net/gs_net_manager_receive.gd::_apply_snapshot_entities::alloc	1
 addons/gs_net/gs_net_manager_receive.gd::_interpolated_baseline::alloc	1
 addons/gs_net/gs_net_manager_receive.gd::_interpolated_baseline::untyped_array	1
@@ -109,7 +108,6 @@ addons/gs_net/interest/gs_net_visibility.gd::native_dict::untyped_array	1
 addons/gs_net/lagcomp/gs_net_history.gd::<members>::untyped_array	1
 addons/gs_net/lagcomp/gs_net_history.gd::_init::untyped_array	1
 addons/gs_net/lagcomp/gs_net_history.gd::describe::untyped_array	1
-addons/gs_net/lagcomp/gs_net_history.gd::record::alloc	1
 addons/gs_net/lagcomp/gs_net_history.gd::restore::untyped_array	1
 addons/gs_net/prediction/gs_net_input.gd::_push::string_build	1
 addons/gs_net/prediction/gs_net_input.gd::describe::untyped_array	1

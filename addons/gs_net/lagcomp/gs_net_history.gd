@@ -105,17 +105,37 @@ var _tracks: Dictionary[int, Track] = {}
 ## Entities currently rewound, so [method restore] can put them back.
 var _rewound: Dictionary[int, Dictionary] = {}
 
+## gs-sim's class that holds the samples and moves the entities, one call per tick or rewind (docs/native.md).
+const NATIVE_CLASS := &"GSSimNetHistory"
+## False keeps every history built afterwards in GDScript.
+static var native_enabled := true
+## What a subclass may redefine and gs-sim would not call.
+const _HOOKS: PackedStringArray = ["record", "_track_for", "rewind", "restore", "position_at", "forget", "clear"]
+## Whether a behaviour script redefines [code]_net_record_history[/code].
+static var _adds_extra: Dictionary[Script, bool] = {}
+
+## Null runs the script below. When set, [member _tracks] stays empty and [method sample_at] is how to read a sample.
+var _native: RefCounted = null
+## Kept between calls: the plain entities of one record or rewind, row for row.
+var _nodes: Array[Node3D] = []
+
 var _rewinds: int = 0
 var _refused: int = 0
 
 
 func _init(p_config: GSNetConfig) -> void:
 	config = p_config
+	if native_enabled and ClassDB.class_exists(NATIVE_CLASS) \
+			and not GSNativeHooks.overridden(self, GSNetHistory, _HOOKS, "lag compensation history"):
+		_native = ClassDB.instantiate(NATIVE_CLASS) as RefCounted
 
 
 ## Records the current state of every entity. Called once per snapshot on the server.
 func record(identities: Array[GSNetIdentity], tick: int) -> void:
 	if not config.enable_lag_compensation:
+		return
+	if _native != null:
+		_record_native(identities, tick)
 		return
 
 	for identity in identities:
@@ -123,25 +143,66 @@ func record(identities: Array[GSNetIdentity], tick: int) -> void:
 		if not _in_world(identity):
 			continue
 
-		var rotation := Quaternion.IDENTITY
-		if identity.entity is Node3D:
-			rotation = (identity.entity as Node3D).global_basis.get_rotation_quaternion()
-
-		# One shared read-only empty until a behaviour adds something: most entities record
-		# nothing extra, and a dictionary per entity per tick was the cost of finding that out.
-		var extra := _NO_EXTRA
-		for behaviour in identity.behaviours:
-			var contributed := behaviour._net_record_history()
-			if contributed.is_empty():
-				continue
-			if extra.is_read_only():
-				extra = contributed.duplicate()
-			else:
-				extra.merge(contributed, true)
-
 		_track_for(identity.net_id).record(
-			Sample.new(tick, identity.world_position(), rotation, extra)
+			Sample.new(tick, identity.world_position(), _current_rotation(identity), _extra_of(identity))
 		)
+
+
+## What the behaviours of [param identity] add to its sample. One shared read-only empty until one does.
+static func _extra_of(identity: GSNetIdentity) -> Dictionary:  # perf-lint: allow untyped_array games choose the keys
+	var extra := _NO_EXTRA
+	for behaviour: GSNetBehaviour in _extra_behaviours(identity):
+		var contributed := behaviour._net_record_history()
+		if contributed.is_empty():
+			continue
+		if extra.is_read_only():
+			extra = contributed.duplicate()  # perf-lint: allow alloc only an entity that adds state
+		else:
+			extra.merge(contributed, true)
+	return extra
+
+
+## The behaviours whose script redefines [code]_net_record_history[/code]: asking the rest is a call each per tick for nothing.
+static func _extra_behaviours(identity: GSNetIdentity) -> Array[GSNetBehaviour]:
+	if identity.history_seen != identity.behaviours.size():
+		identity.history_seen = identity.behaviours.size()
+		identity.history_behaviours.clear()
+		for behaviour in identity.behaviours:
+			var script: Script = behaviour.get_script()
+			if not _adds_extra.has(script):
+				_adds_extra[script] = not GSNativeHooks.overrides(script, GSNetBehaviour, ["_net_record_history"]).is_empty()  # perf-lint: allow alloc once per behaviour script
+			if _adds_extra[script]:
+				identity.history_behaviours.append(behaviour)
+	return identity.history_behaviours
+
+
+func _record_native(identities: Array[GSNetIdentity], tick: int) -> void:
+	var ids := PackedInt64Array()
+	var capacity := config.history_samples()
+	_nodes.clear()
+	for identity in identities:
+		if not _in_world(identity):
+			continue
+		if _is_plain(identity) and _extra_behaviours(identity).is_empty():
+			ids.append(identity.net_id)
+			_nodes.append(identity.entity as Node3D)
+			continue
+		_native.call(&"record_row", tick, identity.net_id, identity.world_position(), _current_rotation(identity), _extra_of(identity), capacity)  # perf-lint: allow dynamic_call only an entity the script places or that adds state
+	_native.call(&"record", tick, ids, _nodes, capacity)  # perf-lint: allow dynamic_call one call records the tick
+	_nodes.clear()
+
+
+## Whether where [param identity] stands is its node's own transform, which gs-sim can read and write.
+static func _is_plain(identity: GSNetIdentity) -> bool:
+	return identity.entity is Node3D and not identity.is_position_frozen()
+
+
+## [param net_id] at [param tick], between the two samples around it; null when it was never recorded.
+func sample_at(net_id: int, tick: float) -> Sample:
+	if _native != null:
+		var row: Array = _native.call(&"sample_at", net_id, tick)  # perf-lint: allow all an entity gs-sim cannot place, or a game's own question
+		return Sample.new(row[0], row[1], row[2], row[3]) if not row.is_empty() else null
+	return (_tracks[net_id] as Track).sample_at(tick) if _tracks.has(net_id) else null
 
 
 func _track_for(net_id: int) -> Track:
@@ -164,7 +225,7 @@ func rewind(
 			GSError.CODE_UNSUPPORTED, "Lag compensation is disabled."
 		)
 
-	if not _rewound.is_empty():
+	if is_rewound():
 		return GSResult.fail(
 			GSError.CODE_STATE,
 			"The world is already rewound.",
@@ -195,40 +256,61 @@ func rewind(
 			{"asked": behind, "max": max_ticks}
 		)
 
+	var moved := _rewind_native(identities, clamped_tick, exclude_net_id)
+	if moved < 0:
+		moved = _rewind_script(identities, clamped_tick, exclude_net_id)
+	_rewinds += 1
+
+	return GSResult.success({
+		"rewound": moved,
+		"tick": clamped_tick,
+		"ticks_back": current_tick - clamped_tick,
+	})
+
+
+## Rewinds in one gs-sim call. -1, with nothing moved, when an entity needs the script: the order they move in is kept.
+func _rewind_native(identities: Array[GSNetIdentity], tick: int, exclude_net_id: int) -> int:
+	if _native == null:
+		return -1
+	var ids := PackedInt64Array()
+	_nodes.clear()
+	for identity in identities:
+		if identity.net_id == exclude_net_id or not _in_world(identity):
+			continue
+		if not _is_plain(identity):
+			_nodes.clear()
+			return -1
+		ids.append(identity.net_id)
+		_nodes.append(identity.entity as Node3D)
+	var moved: int = _native.call(&"rewind", ids, _nodes, float(tick))  # perf-lint: allow dynamic_call one call rewinds the world
+	_nodes.clear()
+	return moved
+
+
+func _rewind_script(identities: Array[GSNetIdentity], tick: int, exclude_net_id: int) -> int:
 	for identity in identities:
 		# Out of the world is out of the rewind: setting a global transform on a node
 		# outside the tree errors, and there is nothing there for a shot to hit.
 		if identity.net_id == exclude_net_id or not _in_world(identity):
 			continue
 
-		if not _tracks.has(identity.net_id):
-			continue
-
-		var sample := (_tracks[identity.net_id] as Track).sample_at(float(clamped_tick))
+		var sample := sample_at(identity.net_id, float(tick))
 		if sample == null:
 			continue
 
-		_rewound[identity.net_id] = {
-			"identity": identity,
-			"position": identity.world_position(),
-			"rotation": _current_rotation(identity),
-		}
+		_rewound[identity.net_id] = {"identity": identity, "position": identity.world_position(), "rotation": _current_rotation(identity)}  # perf-lint: allow alloc one per entity a shot moves
 
 		_apply(identity, sample.position, sample.rotation)
 
-	_rewinds += 1
-
-	return GSResult.success({
-		"rewound": _rewound.size(),
-		"tick": clamped_tick,
-		"ticks_back": current_tick - clamped_tick,
-	})
+	return _rewound.size()
 
 
 ## Puts every rewound entity back where it was. Safe to call when nothing is rewound, so it can go in a
 ## deferred block without a guard.
 func restore() -> int:
 	var count := _rewound.size()
+	if _native != null:
+		count += int(_native.call(&"restore"))
 
 	for net_id in _rewound:
 		var entry: Dictionary = _rewound[net_id]
@@ -296,10 +378,9 @@ static func _apply(
 ## Where an entity was at a tick, without moving anything. For tests that do their own maths rather
 ## than using the physics engine — a hitscan against a capsule, a proximity check.
 func position_at(net_id: int, tick: float) -> Variant:
-	if not _tracks.has(net_id):
-		return null
-
-	var sample := (_tracks[net_id] as Track).sample_at(tick)
+	if _native != null:
+		return _native.call(&"position_at", net_id, tick)  # perf-lint: allow dynamic_call a game's own question
+	var sample := sample_at(net_id, tick)
 	return sample.position if sample != null else null
 
 
@@ -316,30 +397,40 @@ func client_view_tick(
 
 
 func forget(net_id: int) -> void:
+	if _native != null:
+		_native.call(&"forget", net_id)  # perf-lint: allow dynamic_call once per entity that leaves
 	_tracks.erase(net_id)
 	_rewound.erase(net_id)
 
 
 func clear() -> void:
 	restore()
+	if _native != null:
+		_native.call(&"clear")
 	_tracks.clear()
 
 
 func is_rewound() -> bool:
-	return not _rewound.is_empty()
+	return not _rewound.is_empty() or (_native != null and int(_native.call(&"rewound")) > 0)  # perf-lint: allow dynamic_call once per rewind
 
 
 func describe() -> Dictionary:
 	var samples := 0
+	var tracks := _tracks.size()
+	var rewound := _rewound.size()
+	if _native != null:
+		samples = _native.call(&"sample_count")
+		tracks = _native.call(&"track_count")
+		rewound += int(_native.call(&"rewound"))
 	for net_id in _tracks:
 		samples += (_tracks[net_id] as Track).samples.size()
 
 	return {
 		"enabled": config.enable_lag_compensation,
-		"tracks": _tracks.size(),
+		"tracks": tracks,
 		"samples": samples,
 		"max_rewind_ms": int(config.max_rewind_sec * 1000.0),
 		"rewinds": _rewinds,
 		"clamped": _refused,
-		"currently_rewound": _rewound.size(),
+		"currently_rewound": rewound,
 	}
