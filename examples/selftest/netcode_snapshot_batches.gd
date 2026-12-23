@@ -254,6 +254,9 @@ func _test_native_predict(skip: bool) -> void:
 	host.spawner.register_factory(&"player", _build_player)
 	var on_server: GSNetIdentity = host.spawner.spawn(&"player", 2, Transform3D.IDENTITY, 0).value
 	var moving := _skip_mirrors(guests, on_server, false)
+	# A correction is measured off the node, so the mirrors must move theirs.
+	for movement in moving:
+		movement.moves_body = true
 
 	var apart := 0
 	var eased := 0

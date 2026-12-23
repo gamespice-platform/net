@@ -103,7 +103,7 @@ static var native_submit_batch := true
 @export var skip_settled_interp: bool = false
 
 ## Let gs-sim's interpolator trust an entity's behaviours and declarations between snapshots, instead of asking the scripts every frame, and keep each
-## draw for [method GSNetInterpolator.drawn_at]. Same writes and hooks, provided a game adds or removes a behaviour no later than the entity's next snapshot.
+## draw for [method GSNetInterpolator.drawn_at]. Same writes and hooks, provided a game changes an entity's behaviours or their declarations no later than its next snapshot.
 ## Read once, when the interpolator is built.
 @export var lean_interp: bool = true
 
