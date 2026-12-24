@@ -316,6 +316,7 @@ func server_tick(tick: int) -> void:
 		clock.tick = maxi(clock.tick, tick)
 
 	var identities := registry.all()
+	var simulating := registry.simulated(identities)
 	var table := registry._changes
 
 	var input_started := Time.get_ticks_usec()
@@ -346,13 +347,13 @@ func server_tick(tick: int) -> void:
 	# re-laying its map unregisters entities that this walk would then simulate and send
 	# after clients were told they were gone (history.md 30).
 	var changed := false
-	for identity in identities:
+	for identity in simulating:
 		if registry._changes != table and registry.get_identity(identity.net_id) != identity:
 			changed = true
 			continue
 		if not identity.can_simulate():
 			continue
-		for behaviour in identity.behaviours:
+		for behaviour in identity.simulate_behaviours:
 			behaviour._net_simulate(tick, step)
 
 	var check_started := Time.get_ticks_usec()

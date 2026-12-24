@@ -86,8 +86,13 @@ var interest_aim: Vector3 = Vector3.ZERO
 ## The resolved entity node.
 var entity: Node = null
 
-## Behaviours found under this identity.
-var behaviours: Array[GSNetBehaviour] = []
+## Behaviours found under this identity. Assigning a list drops what was worked out from the last one; a list changed
+## in place on a registered entity is not noticed.
+var behaviours: Array[GSNetBehaviour] = []:
+	set(value):
+		behaviours = value
+		history_seen = -1
+		_Statics.layout_version += 1
 
 ## Whether this process has authority over this entity. Set by the manager at registration.
 var is_authoritative: bool = false:
@@ -297,6 +302,8 @@ func thaw_position() -> void:
 ## [GSNetHistory]'s list of the behaviours that add state to a sample, and how many [member behaviours] it was made from.
 var history_behaviours: Array[GSNetBehaviour] = []
 var history_seen: int = -1
+## The [member behaviours] whose script defines [code]_net_simulate[/code], as of the last [method GSNetRegistry.simulated].
+var simulate_behaviours: Array[GSNetBehaviour] = []
 
 var _frozen_position: Vector3 = Vector3.ZERO
 var _position_frozen: bool = false

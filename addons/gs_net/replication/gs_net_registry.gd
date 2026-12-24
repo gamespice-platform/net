@@ -34,6 +34,10 @@ const _Statics := preload("gs_net_behaviour_statics.gd")
 var _predicted: Array[GSNetIdentity] = []
 var _predicted_at := -1
 var _predicted_version := -1
+## [method simulated]'s list, and the [member _changes] and layout version it was built at.
+var _simulated: Array[GSNetIdentity] = []
+var _simulated_at := -1
+var _simulated_layout := -1
 
 ## peer_id -> Array[int] of net_ids they own.
 var _by_owner: Dictionary = {}
@@ -331,6 +335,33 @@ func predicted() -> Array[GSNetIdentity]:
 	_predicted_at = _changes
 	_predicted_version = _Statics.predicted_version
 	return out
+
+
+## Those of [param everyone] ([method all]'s list) with a behaviour that defines [code]_net_simulate[/code], in the same
+## order: asking the rest is a call each per tick for nothing. The same array until an entity or its behaviours change.
+func simulated(everyone: Array[GSNetIdentity]) -> Array[GSNetIdentity]:
+	if _simulated_at == _changes and _simulated_layout == _Statics.layout_version:
+		return _simulated
+	var out: Array[GSNetIdentity] = []  # perf-lint: allow alloc only when an entity came, went or changed
+	for identity in everyone:
+		var own: Array[GSNetBehaviour] = []  # perf-lint: allow alloc as above
+		for behaviour in identity.behaviours:
+			if _simulates(behaviour.get_script()):
+				own.append(behaviour)
+		identity.simulate_behaviours = own
+		if not own.is_empty():
+			out.append(identity)
+	_simulated = out
+	_simulated_at = _changes
+	_simulated_layout = _Statics.layout_version
+	return out
+
+
+static func _simulates(script: Script) -> bool:
+	var id := script.get_instance_id()
+	if not _Statics.simulates.has(id):
+		_Statics.simulates[id] = not GSNativeHooks.overrides(script, GSNetBehaviour, ["_net_simulate"]).is_empty()  # perf-lint: allow alloc once per behaviour script
+	return _Statics.simulates[id]
 
 
 ## Removes and returns every entity a peer owned. What a disconnect calls.
