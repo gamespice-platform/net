@@ -356,12 +356,20 @@ func simulated(everyone: Array[GSNetIdentity]) -> Array[GSNetIdentity]:
 			if _simulates(behaviour.get_script()):
 				own.append(behaviour)
 		identity.simulate_behaviours = own
+		identity.asks_simulate = _asks(identity.get_script())
 		if not own.is_empty():
 			out.append(identity)
 	_simulated = out
 	_simulated_at = _changes
 	_simulated_layout = _Statics.layout_version
 	return out
+
+
+static func _asks(script: Script) -> bool:
+	var id := script.get_instance_id()
+	if not _Statics.asks_simulate.has(id):
+		_Statics.asks_simulate[id] = not GSNativeHooks.overrides(script, GSNetIdentity, ["can_simulate"]).is_empty()  # perf-lint: allow alloc once per identity script
+	return _Statics.asks_simulate[id]
 
 
 static func _simulates(script: Script) -> bool:

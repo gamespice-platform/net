@@ -354,7 +354,7 @@ func server_tick(tick: int) -> void:
 		if registry._changes != table and registry.get_identity(identity.net_id) != identity:
 			changed = true
 			continue
-		if not identity.can_simulate():
+		if not (identity.can_simulate() if identity.asks_simulate else identity.simulates):
 			continue
 		for behaviour in identity.simulate_behaviours:
 			behaviour._net_simulate(tick, step)

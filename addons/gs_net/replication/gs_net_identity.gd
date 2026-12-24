@@ -51,7 +51,7 @@ signal became_owner()
 @export var authority: Authority = Authority.SERVER:
 	set(value):
 		authority = value
-		predicted = _compute_predicted()
+		_settle_roles()
 
 @export_group("Wiring")
 
@@ -98,13 +98,13 @@ var behaviours: Array[GSNetBehaviour] = []:
 var is_authoritative: bool = false:
 	set(value):
 		is_authoritative = value
-		predicted = _compute_predicted()
+		_settle_roles()
 
 ## Whether the local peer owns this.
 var is_owner: bool = false:
 	set(value):
 		is_owner = value
-		predicted = _compute_predicted()
+		_settle_roles()
 
 ## [method is_predicted] kept as a field, recomputed whenever authority, is_owner or is_authoritative changes. Hot loops (the
 ## interpolator, the snapshot apply, a game's per-player loops) read this instead of calling the method: one property read, no call.
@@ -113,6 +113,13 @@ var predicted: bool = false:
 		if value != predicted:
 			predicted = value
 			_Statics.predicted_version += 1
+
+## [method can_simulate] kept as a field like [member predicted], for the server tick's walk over every entity. An identity whose
+## script overrides [method can_simulate] is asked instead ([member asks_simulate]).
+var simulates: bool = false
+
+## Whether [method can_simulate] is a subclass's own; [method GSNetRegistry.simulated] sets it.
+var asks_simulate: bool = false
 
 ## Tick this entity was spawned on.
 var spawn_tick: int = 0
@@ -251,6 +258,10 @@ func set_owner_peer(new_peer_id: int, local_peer: int) -> void:
 
 ## Whether this process may simulate the entity's own movement.
 func can_simulate() -> bool:
+	return _compute_simulates()
+
+
+func _compute_simulates() -> bool:
 	match authority:
 		Authority.SERVER:
 			return is_authoritative
@@ -278,6 +289,12 @@ func should_send() -> bool:
 ## — the case prediction and reconciliation exist for.
 func is_predicted() -> bool:
 	return predicted
+
+
+## Recomputes what is kept of [member authority], [member is_owner] and [member is_authoritative].
+func _settle_roles() -> void:
+	predicted = _compute_predicted()
+	simulates = _compute_simulates()
 
 
 func _compute_predicted() -> bool:
