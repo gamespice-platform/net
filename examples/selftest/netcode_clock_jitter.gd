@@ -79,3 +79,41 @@ func _test_jitter_lead() -> void:
 		jumps <= 2 and floors == 0)
 	_sections_completed += 1
 
+
+## A client whose first snapshots waited out a long load (a real one: 322 ticks of them read inside 26 ticks of its own time): the ones that waited come a few a frame, each too small a step to read as another
+## session, then the link is even. Returns how many of the frames after that were drawn from before every snapshot the interpolator holds, the furthest behind the timeline any was, and the slip at the end.
+func _load_backlog_run() -> Dictionary:
+	var clock := GSNetClock.new(66)
+	clock.follow_engine_time = false
+	var held: Array[int] = []
+	var out := {"unheld": 0, "behind": 0.0, "end": 0.0}
+	var server_at := 916
+	for frame in 26 + 20 * 66:
+		server_at += 12 if frame < 26 else 1
+		if frame < 26 or frame % 2 == 0:
+			clock.sync_from_server(server_at, 30.0)
+			held.append(server_at)
+			if held.size() > GSNetInterpolator.TRACK_CAPACITY:
+				held.pop_front()
+		var _t := clock.advance(1.0 / 66.0)
+		var slip := clock.receive_slip(0.0)
+		if frame >= 26:
+			out["behind"] = maxf(float(out["behind"]), -slip)
+			# The deepest buffer the interpolator keeps, on top of the slip.
+			if float(clock.received_tick()) + slip - 20.0 < float(held[0]):
+				out["unheld"] = int(out["unheld"]) + 1
+		out["end"] = slip
+	return out
+
+
+## Remote players were drawn seconds in the past after a slow load: every step the backlog moved the timeline was added to what the drawing still had to follow. Drawn from before the oldest snapshot held, a
+## shot could name neither a target nor the room's pair, and the server had nothing to rewind to: moving bots could not be hit for the first twenty seconds of a match.
+func _test_load_backlog_slip() -> void:
+	_sections_entered += 1
+	print("")
+	print("[what is drawn after a load's backlog]")
+	var run := _load_backlog_run()
+	print("    312 ticks of snapshots in 26: up to %.1f ticks behind the timeline, %d frames drawn from before every snapshot held" % [run["behind"], run["unheld"]])
+	_check("no frame after a load's backlog is drawn from before the snapshots held (%d were)" % run["unheld"], run["unheld"] == 0)
+	_check("the drawing catches up with the timeline (%.1f ticks left)" % run["end"], absf(run["end"]) < 2.0)
+	_sections_completed += 1

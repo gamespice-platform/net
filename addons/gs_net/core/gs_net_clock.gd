@@ -486,7 +486,7 @@ func _follow_arrival(sampled: int, anchor: bool) -> void:
 	if ahead >= 0:
 		# As quick as any packet has come: the server is at least this far along.
 		_received_tick = sampled
-		_receive_slip -= float(ahead)
+		_receive_slip = maxf(_receive_slip - float(ahead), minf(_receive_slip, -RECEIVE_SLIP_MAX_SEC * float(tick_rate)))
 		_settle_open = false
 		return
 

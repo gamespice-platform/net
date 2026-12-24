@@ -65,6 +65,10 @@ var _receive_slip: float = 0.0
 ## remote runs at 80% or 120% speed for a moment instead of jumping.
 const RECEIVE_RECOVERY := 0.2
 
+## The furthest behind the receive timeline the drawing is left, in seconds; past it, it jumps. The snapshots a load held up move
+## the timeline hundreds of ticks in steps, and followed gently that drew everybody seconds ago, from before every snapshot held.
+const RECEIVE_SLIP_MAX_SEC := 0.25
+
 ## How fast a slip is taken up, in ticks per tick of time: twice the most drift can make
 ## ([constant MAX_DRIFT_RATE]) so slips never pile up, and slow enough to read as a slight
 ## change of speed rather than a one-tick jump.

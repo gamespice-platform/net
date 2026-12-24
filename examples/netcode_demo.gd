@@ -6,13 +6,24 @@ extends "selftest/netcode_input_wire.gd"
 
 
 ## Every check this suite makes, the last one included. The section counter cannot see a check that never ran inside a section that had announced itself, so the total is compared with this. Raise it with every check added.
-const CHECKS := 754
+const CHECKS := 756
 
 
 func _ready() -> void:
 	GSLog.set_level(GSLog.Level.WARN)
 	_rng.seed = 12345
 	await _run()
+
+
+## What the clock does on an uneven link, after a load and across a stall.
+func _test_clock_leads() -> void:
+	_test_input_lead()
+	_test_lossy_lead()
+	_test_jitter_lead()
+	_test_load_backlog_slip()
+	_test_dropped_time()
+	_test_join_hitch()
+	_test_cover_stalls()
 
 
 func _run() -> void:
@@ -63,12 +74,7 @@ func _run() -> void:
 	_test_native()
 	_test_input_batches()
 	_test_input_wire()
-	_test_input_lead()
-	_test_lossy_lead()
-	_test_jitter_lead()
-	_test_dropped_time()
-	_test_join_hitch()
-	_test_cover_stalls()
+	_test_clock_leads()
 	await _test_dropped_time_live()
 	await _test_integration()
 	_test_late_mirror_observer_vars()
