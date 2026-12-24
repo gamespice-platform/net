@@ -559,6 +559,8 @@ var _scenario_native_reads := -1
 ## True: [method _threads_scenario] makes the core itself and installs it with
 ## [method GSNetManager.set_native_core], as a game with its own core does.
 var _scenario_install_core := false
+## The class that core is, as gs-sim's own; empty is gs-net's library.
+var _scenario_core_class := &""
 
 ## How far ahead of the wall clock [method _threads_scenario] starts each tick's budget window (ms): an hour, so no box stall rolls it.
 var _scenario_window_ahead_ms := 3_600_000
@@ -583,7 +585,8 @@ func _threads_scenario(
 	if _scenario_native_reads >= 0:
 		host.config.native_reads = _scenario_native_reads
 	if _scenario_install_core and host.config.native:
-		var made := GSNetNative.make_core(host.config)
+		var made := (GSNetNative.make_core(host.config) if _scenario_core_class.is_empty()
+			else GSResult.success(ClassDB.instantiate(_scenario_core_class)))
 		host.set_native_core(made.value if made.ok else null, "installed" if made.ok else "installed none")
 	# 1500 B per window of ten ticks (the window is scripted below): well under what the
 	# entities in view want, so the accumulator decides who waits.

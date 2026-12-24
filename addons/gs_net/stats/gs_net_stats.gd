@@ -82,6 +82,18 @@ func note_sent(bytes: int, message_count: int = 1) -> void:
 	_maybe_roll()
 
 
+## [method note_sent] for a snapshot's packets at once.
+func note_sent_many(bytes: int, packets: int, message_count: int) -> void:
+	bytes_sent += bytes
+	packets_sent += packets
+	messages_sent += message_count
+
+	_window_bytes_sent += bytes
+	_window_packets_sent += packets
+
+	_maybe_roll()
+
+
 func note_received(bytes: int, message_count: int = 1) -> void:
 	bytes_received += bytes
 	packets_received += 1

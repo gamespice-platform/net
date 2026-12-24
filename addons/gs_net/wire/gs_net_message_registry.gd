@@ -58,6 +58,9 @@ var _schema_hash: String = ""
 ## peer_id -> {"names": {name: {required, direction, delivery}}, "blocked": {id: true}}
 var _peers: Dictionary = {}
 
+## Rises whenever a peer's announced schema is taken or forgotten, so [method peer_supports] may answer otherwise.
+var peers_version: int = 0
+
 ## peer_id -> GSError, for a peer whose table was refused. Nothing it sends is decoded.
 var _refused: Dictionary = {}
 
@@ -325,6 +328,7 @@ func adopt_peer_schema(peer_id: int, reader: GSNetReader, is_server: bool) -> GS
 	missing_here.sort()
 
 	_peers[peer_id] = {"names": names, "blocked": blocked, "features": peer_features}
+	peers_version += 1
 
 	var refusal := explain(missing_there, missing_here, conflicts, is_server)
 
@@ -428,6 +432,7 @@ func refusal_of(peer_id: int) -> GSError:
 
 func forget_peer(peer_id: int) -> void:
 	_peers.erase(peer_id)
+	peers_version += 1
 	_refused.erase(peer_id)
 	_skipped_noted.erase(peer_id)
 

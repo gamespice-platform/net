@@ -167,6 +167,8 @@ func stop() -> void:
 	_acks.clear()
 	_acked_rings.clear()
 	_ack_wired.clear()
+	_ledger_off()
+	_ledger_observers.clear()
 	_peer_added_tick.clear()
 	_starved_ticks.clear()
 	_last_inputs.clear()
@@ -206,6 +208,7 @@ func add_peer(peer_id: int) -> void:
 	_acks[peer_id] = 0
 	_acked_rings.erase(peer_id)
 	_ack_wired[peer_id] = false
+	_ledger_drop(peer_id)
 	_peer_added_tick[peer_id] = _last_snapshot_tick
 	_starved_ticks[peer_id] = 0
 

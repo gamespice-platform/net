@@ -6,7 +6,7 @@ extends "selftest/netcode_input_wire.gd"
 
 
 ## Every check this suite makes, the last one included. The section counter cannot see a check that never ran inside a section that had announced itself, so the total is compared with this. Raise it with every check added.
-const CHECKS := 756
+const CHECKS := 762
 
 
 func _ready() -> void:
@@ -72,6 +72,7 @@ func _run() -> void:
 	_test_snapshot_due()
 	_test_snapshot_threads()
 	_test_native()
+	_test_send_ledger()
 	_test_input_batches()
 	_test_input_wire()
 	_test_clock_leads()

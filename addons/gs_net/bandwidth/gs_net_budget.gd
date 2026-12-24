@@ -38,9 +38,35 @@ class PeerBudget extends RefCounted:
 	## [method GSNetBudget.for_peer] writes them back first.
 	var _native: Object = null
 
+	## The GSSimNetCore counting this peer's sends, so newer than every counter above, or null; and the
+	## [member GSNetMessageRegistry.peers_version] it was loaded at. [method GSNetBudget.record] reads them back first.
+	var _ledger: Object = null
+	var _ledger_at: int = -1
+
 	func _init(p_peer_id: int) -> void:
 		peer_id = p_peer_id
 		window_started_ms = Time.get_ticks_msec()
+
+	## The counters in the order [code]GSSimNetCore.submit_ledger[/code] loads them.
+	func ledger_counters() -> PackedFloat64Array:
+		return PackedFloat64Array([  # perf-lint: allow alloc only for a peer the native core does not hold yet
+			bytes_this_second, packets_this_second, window_started_ms, bytes_per_sec, packets_per_sec,
+			starved_this_tick, total_starved, 1.0 if was_starving else 0.0,
+		])
+
+	func _read_ledger() -> void:
+		var c: PackedFloat64Array = _ledger.export_ledger(peer_id)
+		_ledger = null
+		if c.size() != 8:
+			return
+		bytes_this_second = int(c[0])
+		packets_this_second = int(c[1])
+		window_started_ms = int(c[2])
+		bytes_per_sec = c[3]
+		packets_per_sec = c[4]
+		starved_this_tick = int(c[5])
+		total_starved = int(c[6])
+		was_starving = c[7] != 0.0
 
 
 var config: GSNetConfig
@@ -75,7 +101,15 @@ func record(peer_id: int) -> PeerBudget:
 	if budget == null:
 		budget = PeerBudget.new(peer_id)
 		_peers[peer_id] = budget
+	elif budget._ledger != null:
+		budget._read_ledger()
 	return budget
+
+
+## Takes the peer's counters back from the native core, if it has a record; its next send loads them again.
+func release_ledger(peer_id: int) -> void:
+	if _peers.has(peer_id):
+		record(peer_id)
 
 
 func forget_peer(peer_id: int) -> void:
@@ -284,21 +318,23 @@ func begin_tick(peer_id: int) -> void:
 	var starving := budget.starved_this_tick > 0
 
 	if starving != budget.was_starving:
-		if starving:
-			GSLog.debug(CHANNEL, "a peer's budget ran out", {
-				"peer": peer_id,
-				"starved": budget.starved_this_tick,
-				"bytes_this_second": budget.bytes_this_second,
-				"budget": config.per_client_budget,
-			})
-		else:
-			GSLog.debug(CHANNEL, "a peer's budget is keeping up again", {
-				"peer": peer_id, "total_starved": budget.total_starved
-			})
-
+		log_starving(peer_id, starving, budget.starved_this_tick, budget.bytes_this_second,
+			config.per_client_budget, budget.total_starved)
 		budget.was_starving = starving
 
 	budget.starved_this_tick = 0
+
+
+## The log line of a peer whose budget ran out ([param starving]) or keeps up again.
+static func log_starving(peer_id: int, starving: bool, starved: int, bytes: int, limit: int, total: int) -> void:
+	if starving:
+		GSLog.debug(CHANNEL, "a peer's budget ran out", {  # perf-lint: allow alloc only on a starvation edge
+			"peer": peer_id, "starved": starved, "bytes_this_second": bytes, "budget": limit,
+		})
+	else:
+		GSLog.debug(CHANNEL, "a peer's budget is keeping up again", {  # perf-lint: allow alloc only on a starvation edge
+			"peer": peer_id, "total_starved": total
+		})
 
 
 func peer_ids() -> PackedInt64Array:

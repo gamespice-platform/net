@@ -42,6 +42,9 @@ var _simulated_layout := -1
 ## peer_id -> Array[int] of net_ids they own.
 var _by_owner: Dictionary = {}
 
+## Rises with every change to who owns what, so [method owned_by] may answer otherwise.
+var owners_version: int = 0
+
 var _next_id: int = 1
 var _is_authority: bool = false
 var _local_peer_id: int = 0
@@ -136,6 +139,7 @@ func register(
 	if not _by_owner.has(identity.owner_peer_id):
 		_by_owner[identity.owner_peer_id] = []
 	(_by_owner[identity.owner_peer_id] as Array).append(assigned)
+	owners_version += 1
 
 	for behaviour in identity.behaviours:
 		behaviour._bind(config)
@@ -162,6 +166,7 @@ func unregister(net_id: int) -> GSResult:
 	if not is_instance_valid(stored):
 		_by_id.erase(net_id)
 		_table_changed()
+		owners_version += 1
 		for owner_id in _by_owner:
 			(_by_owner[owner_id] as Array).erase(net_id)
 		_remember_removed(net_id)
@@ -175,6 +180,7 @@ func unregister(net_id: int) -> GSResult:
 
 	if _by_owner.has(identity.owner_peer_id):
 		(_by_owner[identity.owner_peer_id] as Array).erase(net_id)
+		owners_version += 1
 
 	_remember_removed(net_id)
 
@@ -222,6 +228,7 @@ func change_owner(net_id: int, new_peer_id: int) -> GSResult:
 	if not _by_owner.has(new_peer_id):
 		_by_owner[new_peer_id] = []
 	(_by_owner[new_peer_id] as Array).append(net_id)
+	owners_version += 1
 
 	identity.set_owner_peer(new_peer_id, _local_peer_id)
 
@@ -372,6 +379,7 @@ func take_owned_by(peer_id: int) -> Array[GSNetIdentity]:
 		unregister(identity.net_id)
 
 	_by_owner.erase(peer_id)
+	owners_version += 1
 
 	if not taken.is_empty():
 		GSLog.debug(
@@ -393,6 +401,7 @@ func clear() -> void:
 	_by_id.clear()
 	_table_changed()
 	_by_owner.clear()
+	owners_version += 1
 	_recently_removed.clear()
 
 

@@ -1,5 +1,5 @@
 @tool
-extends "gs_net_manager_wire.gd"
+extends "gs_net_manager_ledger.gd"
 
 ## Which peers get a snapshot this tick and how it is built: inline, pooled or native.
 
@@ -53,6 +53,7 @@ func _send_snapshots(
 	# Each property read once for this snapshot rather than once per peer; see
 	# [member GSNetBehaviour._snapshot_reads]. For workers, read all of them now.
 	if native == null:
+		_ledger_off()
 		for identity in identities:
 			for behaviour in identity.behaviours:
 				behaviour.begin_snapshot_reads(now_ms, pooled)
@@ -278,6 +279,9 @@ func _send_snapshots_native(
 		config.snapshot_part_cap(),
 	]))
 	_ph_begin_usec += Time.get_ticks_usec() - begin_at
+	if core_interest and _ledger_ok(core):
+		return _send_ledger(core, phase, period, context)
+	_ledger_off()
 	var jobs: Array[SnapshotJob] = []
 	var interest_started := Time.get_ticks_usec()
 	if core_interest:
@@ -461,12 +465,7 @@ func _apply_native_result(job: SnapshotJob, r: Array, core_interest: bool, conte
 	unchanged_bytes_saved += int(r[7])
 	input_leads_sent += int(r[8])
 	if not _warned_oversize and int(r[9]) >= 0:
-		_warned_oversize = true
-		var big := registry.get_identity(int(r[9]))
-		GSLog.warn(CHANNEL, "an entity's state alone is bigger than the snapshot MTU; it is sent oversized", {
-			"net_id": int(r[9]), "prefab": str(big.prefab_id) if big != null else "",
-			"bytes": int(r[10]), "mtu": config.mtu,
-		})
+		_warn_oversize(int(r[9]), int(r[10]))
 	var payloads: Array = r[1]
 	var counts: PackedInt32Array = r[2]
 	for index in payloads.size():

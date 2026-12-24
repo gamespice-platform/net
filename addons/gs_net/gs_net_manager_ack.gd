@@ -63,6 +63,10 @@ func receive_ack(peer_id: int, tick: int) -> GSResult:
 	if tick > int(_acks.get(peer_id, 0)):
 		_acks[peer_id] = tick
 	_note_acked(peer_id, tick)
+	if _ledger_live:
+		_ledger_acks.append(peer_id)
+		_ledger_acks.append(tick)
+		_ledger_acks.append(_acked_ring_size())
 
 	return GSResult.success(int(_acks[peer_id]))
 
