@@ -308,6 +308,9 @@ func _test_integration() -> void:
 	var released := server.remove_peer(2)
 	_check("peer removal released its entities", released.size() == 1)
 	_check("registry emptied", server.registry.count() == 0)
+	server._message_limiter.allow(3)
+	server.remove_peer(3)
+	_check("message allowance released", not server._message_limiter._buckets.has(3))
 	_sections_completed += 1
 
 

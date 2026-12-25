@@ -235,6 +235,9 @@ func remove_peer(peer_id: int) -> Array[GSNetIdentity]:
 	_peer_added_tick.erase(peer_id)
 	_starved_ticks.erase(peer_id)
 	_last_inputs.erase(peer_id)
+	# Peer ids are reused: the next holder must not inherit this one's spent allowance.
+	if _message_limiter != null:
+		_message_limiter.reset(peer_id)
 
 	if messages != null:
 		messages.forget_peer(peer_id)
