@@ -18,9 +18,11 @@ var _ledger_owners_at: int = -1
 
 ## Whether [param core] can count the sends: it has the ledger, and nothing it would step over is
 ## replaced by a game (a subclassed manager, budget, stats or message registry keeps the script path).
+## The manager is compared by its class name: naming its class here, in one of its own bases, makes Godot
+## compile the whole chain twice. A subclass has another name, or none.
 func _ledger_ok(core: Object) -> bool:
 	return (GSNetConfig.native_submit_batch
-		and get_script() == GSNetManager and budget.get_script() == GSNetBudget
+		and (get_script() as Script).get_global_name() == &"GSNetManager" and budget.get_script() == GSNetBudget
 		and stats.get_script() == GSNetStats and messages.get_script() == GSNetMessageRegistry
 		and core.has_method(&"submit_ledger"))  # perf-lint: allow dynamic_call once a snapshot tick; an older native core lacks the ledger
 
