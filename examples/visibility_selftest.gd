@@ -5,7 +5,12 @@ extends Node
 ## Run: [code]godot --headless --path . res://examples/visibility_selftest.tscn[/code]
 
 const SECTIONS := 7
-const CHECKS := 44
+const CHECKS := 46
+
+class CoreWithWalls extends RefCounted:
+	func visibility_supported() -> bool:
+		return true
+
 
 var _passed := 0
 var _failed := 0
@@ -168,6 +173,12 @@ func _interest() -> void:
 	_check(seen[0] == 4321, "a worker thread reads the prepared cluster (no tree walk, no off-thread node call)")
 	interest.index_snapshot([])
 	_check(interest._clusters.is_empty(), "and forgotten when the snapshot ends")
+	# What an installed core can do is asked of it, not of gs-net's own class.
+	interest.native_core = CoreWithWalls.new()
+	_check(interest.native_interest_ok(), "an installed core with visibility_supported ranks interest")
+	interest.native_core = RefCounted.new()
+	_check(not interest.native_interest_ok(), "one without it leaves interest to GDScript")
+	interest.native_core = null
 	interest.visibility_audible_radius = 9.0
 	_check(_ids(interest.relevant_for(observer, all, 7, context)) == [1, 2, 3, 4, 5, 6], "within the audible radius (8 m away, 9 m radius) both are kept")
 	interest.visibility_audible_radius = 0.0

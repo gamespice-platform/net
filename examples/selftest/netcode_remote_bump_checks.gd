@@ -167,3 +167,12 @@ func _bump_table() -> Dictionary:
 			print(row)
 	return table
 
+
+## Six by six rooms of 8 m over the crowd, each seeing the next in x and in z; one is solid (sees and is seen by all).
+func _scenario_rooms() -> GSNetVisibility:
+	var cells := PackedInt32Array()
+	var sees := []
+	for i in 36:
+		cells.append(i if i != 14 else -1)
+		sees.append([mini(i + 1, 35), mini(i + 6, 35)])
+	return GSNetVisibility.from_cells(Vector3(-24.0, -2.0, -24.0), 8.0, Vector3i(6, 1, 6), cells, sees)

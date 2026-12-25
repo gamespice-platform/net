@@ -228,10 +228,11 @@ func _test_send_ledger() -> void:
 	print("")
 	print("[send ledger]")
 	if not ClassDB.class_has_method(&"GSSimNetCore", &"submit_ledger"):
-		_missing_native("gs-sim's send ledger", 6)
+		_missing_native("gs-sim's send ledger", 8)
 		return
 	for variant: String in ["", "thin", "cache", "held", "nan"]:
 		_ledger_match(variant)
+	_ledger_visibility()
 	var calls := _ledger_match_calls()
 	_check("one submit and one finish a snapshot (%s)" % [calls],
 		int(calls.get("GSSimNetCore.submit_ledger", 0)) == 40 and int(calls.get("GSSimNetCore.finish_ledger", 0)) == 40)
@@ -245,6 +246,16 @@ func _ledger_match(variant: String) -> void:
 	_check("send ledger %s: the same payloads %s and views and budgets %s as GDScript" % [
 			variant if variant != "" else "base", apart, states],
 		(serial["payloads"] as Array).size() > 100 and apart == "" and states == "")
+
+
+## The map's PVS with an installed core: the core must rank interest itself, walls included. Asked of gs-net's own
+## class (never loaded here), the answer was no and every position, cluster and score stayed in GDScript.
+func _ledger_visibility() -> void:
+	_ledger_match("vis")
+	var walls := _ledger_scenario("LedgerVisWalls", "vis")
+	var open := _ledger_scenario("LedgerVisOpen", "")
+	_check("the installed core ranks interest behind walls, and they hide something",
+		bool(walls["interest_native"]) and _first_difference(walls["payloads"], open["payloads"]) != "")
 
 
 func _ledger_match_calls() -> Dictionary:

@@ -612,6 +612,9 @@ func _threads_scenario(
 		# And an aim cone: each peer's own looks a different way (set where they spawn).
 		distance.aim_cone_deg = 40.0
 		host.config.peer_send_budget = 4
+	if variant == "vis":
+		distance.visibility = _scenario_rooms()
+		distance.visibility_audible_radius = 2.0
 	if variant == "nan":
 		host.config.max_entities_per_snapshot = 12
 	if variant == "onepart" or variant == "twoparts":

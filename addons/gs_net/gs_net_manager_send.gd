@@ -25,6 +25,7 @@ func _send_snapshots(
 	var workers := _snapshot_workers()
 	var pooled := workers > 0 and send_fn.is_valid() and not _peers.is_empty()
 	var native := _native_for_snapshot()
+	interest.native_core = native
 
 	# A core that ranks interest and reads positions itself is the only reader, in begin_snapshot.
 	var core_positions := _core_reads_positions(native)

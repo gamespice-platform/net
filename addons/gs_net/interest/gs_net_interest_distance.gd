@@ -231,12 +231,14 @@ func scores_for(observer: GSNetIdentity, entities: Array, context: Dictionary) -
 
 
 ## Only this class itself with plain squared distances and no always-on tags: the cases the native core ports line for line. With
-## [member visibility] on, only a core that has it ([code]GSNetNativeCore.visibility_supported[/code]); an older binary leaves interest
-## to GDScript rather than ignoring the walls.
+## [member visibility] on, only a core that has [code]visibility_supported[/code] ([member native_core], else the class gs-net would make); an
+## older binary leaves interest to GDScript rather than ignoring the walls.
 func native_interest_ok() -> bool:
 	if not (_exact() and use_squared and always_tags.is_empty()):
 		return false
 	if _visibility_on():
+		if native_core != null:
+			return native_core.has_method(&"visibility_supported")  # perf-lint: allow dynamic_call three times a snapshot, never per entity
 		if _native_visibility < 0:
 			_native_visibility = 1 if ClassDB.class_exists(&"GSNetNativeCore") \
 				and ClassDB.class_has_method(&"GSNetNativeCore", &"visibility_supported") else 0

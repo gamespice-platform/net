@@ -51,6 +51,10 @@ const _EMPTY := {}
 ## Counts [method invalidate] calls, so the native core drops the caches it holds for this strategy.
 var invalidation_serial: int = 0
 
+## The core that builds this snapshot, null for none: [GSNetManager] sets it before it asks [method native_interest_ok].
+## A game may have installed its own ([method GSNetManager.set_native_core]), so ask this object what it can do.
+var native_core: Object = null
+
 ## Whether the native core can run this strategy's interest ([member GSNetConfig.native_interest]).
 ## False unless a built-in strategy says so for itself.
 func native_interest_ok() -> bool:
