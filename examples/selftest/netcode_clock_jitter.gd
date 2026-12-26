@@ -117,3 +117,34 @@ func _test_load_backlog_slip() -> void:
 	_check("no frame after a load's backlog is drawn from before the snapshots held (%d were)" % run["unheld"], run["unheld"] == 0)
 	_check("the drawing catches up with the timeline (%.1f ticks left)" % run["end"], absf(run["end"]) < 2.0)
 	_sections_completed += 1
+
+
+## A join on loopback whose first ping waited out the world load: the clock anchors 0.7 s of
+## round trip ahead, and the first report must bring it back.
+func _test_join_lead() -> void:
+	_sections_entered += 1
+	print("")
+	print("[a first anchor from a ping that held the load]")
+	var clock := GSNetClock.new(60)
+	clock.follow_engine_time = false
+	var buffer := GSNetInput.Buffer.new(120)
+	var anchored := 0
+	var after := 0
+	for frame in 90:
+		var server_at := 1000 + frame
+		var _taken := buffer.take(server_at)
+		var sample := buffer.take_lead_sample()
+		clock.sync_from_server(server_at, 711.0)
+		if sample.x != GSNetInput.Buffer.LEAD_NONE:
+			clock.note_input_lead(sample.y, sample.x)
+		if clock.advance(1.0 / 60.0) > 0:
+			var input := DemoInput.new()
+			input.tick = clock.tick
+			var _pushed := buffer.push(input)
+		if frame == 0:
+			anchored = clock.tick - server_at
+		after = clock.tick - server_at
+	print("    anchored %d ticks ahead, %d after 1.5 s" % [anchored, after])
+	_check("the control: the first anchor is far ahead (%d ticks)" % anchored, anchored > 30)
+	_check("the first report brings the lead to what the link needs (%d ticks)" % after, after <= 8)
+	_sections_completed += 1

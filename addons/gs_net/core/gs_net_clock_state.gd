@@ -151,6 +151,9 @@ const LEAD_CAP_TICKS := 4
 ## before the lead is given back faster than [constant MAX_DRIFT_RATE] ([method _slowest]).
 const LEAD_EARLY_TICKS := 2
 
+## Ticks past the first report's lead that the input timeline jumps back from at once, in seconds of them.
+const FIRST_LEAD_AHEAD_SECONDS := 0.25
+
 ## Input ticks whose lead is remembered: far more than a round trip's worth at any rate.
 const LEAD_HISTORY := 512
 ## Weight of each snapshot's lateness in [member _arrival_jitter_ms].

@@ -621,6 +621,7 @@ func note_input_lead(input_tick: int, arrival_lead: int) -> void:
 		live_fields["lead"] = tick - server_tick()
 		live_fields["arrival_lead"] = arrival_lead
 		GSLog.info(CHANNEL, "input lead follows the server's reports", live_fields)
+		_drop_join_lead(int(ceilf(_lead_position())))
 
 
 ## Ticks the input timeline is behind (+) or ahead (-) of where it is being steered: the

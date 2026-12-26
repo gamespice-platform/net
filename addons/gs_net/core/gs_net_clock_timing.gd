@@ -26,6 +26,13 @@ func snap_threshold_ticks() -> int:
 	return maxi(1, int(roundf(SNAP_THRESHOLD_SECONDS * float(tick_rate))))
 
 
+## The first anchor's round trip can hold the join's world load (0.7 s on loopback), and [constant LEAD_RAISE_RATE] gives that back over seconds of a client predicting ahead of the server. The first report says how far, so [param to], its lead, is taken at once. Ticks sent twice keep their first command on both ends.
+func _drop_join_lead(to: int) -> void:
+	if tick - to > int(FIRST_LEAD_AHEAD_SECONDS * float(tick_rate)):
+		tick = maxi(to, _received_tick + 1 + input_margin_ticks)
+		_drift_scale = 1.0
+
+
 ## Ticks a packet spends in flight, one way. Half the measured round trip.
 ##
 ## Zero until an RTT sample arrives: right on loopback, dangerous elsewhere. See [method sync_from_server].
