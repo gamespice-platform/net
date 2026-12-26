@@ -1,5 +1,5 @@
 class_name GSNetClock
-extends "gs_net_clock_timing.gd"
+extends "gs_net_clock_native.gd"
 
 ## Fixed-tick simulation time, and keeping a client's copy aligned with the server's.
 ##
@@ -12,6 +12,8 @@ func _init(p_tick_rate: int = 60, p_is_authority: bool = false) -> void:
 	if is_authority:
 		_counted_as_server = true
 		_servers_in_process += 1
+	elif get_script() == GSNetClock:
+		_find_native()
 
 
 func _notification(what: int) -> void:
@@ -75,7 +77,10 @@ func server_pace() -> float:
 
 ## Advances by a frame's worth of time and returns how many ticks to simulate. Loop over the return
 ## value: 0 on a short frame, more than 1 after a long one.
+# native-twin: GSSimNetClock.advance
 func advance(delta: float, max_ticks: int = 8) -> int:
+	if _native != null:
+		return _advance_native(delta, max_ticks, _servers_in_process > 0)
 	_accumulator += delta
 
 	if not is_authority:
@@ -151,6 +156,9 @@ func advance(delta: float, max_ticks: int = 8) -> int:
 ## Wall time no step covers, beyond [constant DROP_MARGIN_STEPS], is time the engine DROPPED; local time and both timelines move on by it ([method _credit_dropped]). A frame that drops runs exactly its cap, so the gap less a whole cap is dropped for certain, before the frame's commands are stamped.
 func note_engine_frame(frame: int, wall_usec: int, physics_frames: int, physics_rate: int,
 		max_steps: int = 8) -> void:
+	if _native != null:
+		_note_engine_native(maxi(0, frame), wall_usec, physics_frames, physics_rate, max_steps)
+		return
 	if is_authority or frame == _engine_frame:
 		return
 	_last_wall_usec = wall_usec
@@ -187,6 +195,9 @@ func note_engine_frame(frame: int, wall_usec: int, physics_frames: int, physics_
 ## The same, at any moment outside a physics step. [method sync_from_server] calls it before it reads a snapshot, so a stall seen first in the receive phase is credited once, not again at the next step.
 func note_engine_time(wall_usec: int, physics_frames: int, physics_rate: int,
 		max_steps: int = 8) -> void:
+	if _native != null:
+		_note_engine_native(-1, wall_usec, physics_frames, physics_rate, max_steps)
+		return
 	if is_authority or _engine_frame < 0 or _engine_physics0 < 0 or physics_rate != _engine_rate:
 		return
 	_last_wall_usec = wall_usec
@@ -353,6 +364,9 @@ func render_alpha(physics_fraction: float = -1.0, physics_delta: float = -1.0) -
 func sync_from_server(server_tick: int, rtt_ms: float) -> void:
 	if is_authority:
 		return
+	if _native != null:
+		_sync_native(server_tick, rtt_ms, _servers_in_process > 0)
+		return
 
 	# Before the snapshot is read: see [method note_engine_time].
 	_follow_engine()
@@ -458,17 +472,6 @@ func _follow_reported_lead() -> void:
 		_drift_scale = 1.0
 
 
-## The numbers a clock decision was made from, for a log line: what a snap or a lead report is
-## read against.
-func _state_fields() -> Dictionary:
-	return {
-		"tick": tick, "received": _received_tick, "local": snappedf(_local_ticks, 0.1),
-		"rtt": snappedf(_rtt_ms, 0.1), "jitter": snappedf(jitter_ms(), 0.1),
-		"one_way": one_way_ticks(), "target_lead": _target_lead(),
-		"reported": snappedf(_lead_target, 0.1), "live": _lead_live,
-	}
-
-
 ## Moves the receive timeline for one snapshot that arrived carrying [param sampled]. See
 ## [member _received_tick] for why it is not simply set.
 func _follow_arrival(sampled: int, anchor: bool) -> void:
@@ -515,12 +518,6 @@ func _follow_arrival(sampled: int, anchor: bool) -> void:
 			return
 		_received_tick -= 1
 		_receive_slip += 1.0
-
-
-## Folds one snapshot's lateness ([param late_ticks] behind the quickest arrival so far, 0 for one as quick) into [member _arrival_jitter_ms]: what the margin has to cover, since a late snapshot is a late tick of the server and a command stamped for it lands after its tick.
-func _note_arrival_lateness(late_ticks: int) -> void:
-	var late_ms := minf(float(late_ticks) / float(tick_rate) * 1000.0, ARRIVAL_JITTER_CAP_SECONDS * 1000.0)
-	_arrival_jitter_ms += (late_ms - _arrival_jitter_ms) * ARRIVAL_JITTER_GAIN
 
 
 ## Measures the server's pace ([member _pace]) from one snapshot carrying [param sampled]; a new session ([param anchor]) starts at nominal.
@@ -599,6 +596,9 @@ func _set_pace(pace: float) -> void:
 ##
 ## Measured against the time the command was sent ([member _lead_at]), less what it arrived with, plus [member lead_slack_ticks]: that already counts every correction since, so a report a round trip old never corrects twice. The downlink is not in it.
 func note_input_lead(input_tick: int, arrival_lead: int) -> void:
+	if _native != null:
+		_note_lead_native(input_tick, arrival_lead)
+		return
 	if is_authority or not _synced or _lead_tick.is_empty():
 		return
 	var slot := posmod(input_tick, LEAD_HISTORY)
@@ -762,6 +762,8 @@ func reset(start_tick: int = 0) -> void:
 	_pace_measured.clear()
 	_pace_bests.clear()
 	_pace_read_at = -1.0
+	if _native != null:
+		_take_row(_native.call(&"reset", start_tick))
 
 
 func describe() -> Dictionary:

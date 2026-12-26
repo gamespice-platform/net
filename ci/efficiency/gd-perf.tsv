@@ -8,8 +8,6 @@ addons/gs_net/bandwidth/gs_net_budget.gd::accumulate::untyped_array	1
 addons/gs_net/bandwidth/gs_net_budget.gd::accumulate_record::untyped_array	1
 addons/gs_net/bandwidth/gs_net_budget.gd::describe_peer::untyped_array	1
 addons/gs_net/core/gs_net_clock.gd::_credit_dropped::alloc	1
-addons/gs_net/core/gs_net_clock.gd::_state_fields::alloc	1
-addons/gs_net/core/gs_net_clock.gd::_state_fields::untyped_array	1
 addons/gs_net/core/gs_net_clock.gd::_steer_lead::alloc	1
 addons/gs_net/core/gs_net_clock.gd::adopt_tick_rate::alloc	1
 addons/gs_net/core/gs_net_clock.gd::advance::alloc	1

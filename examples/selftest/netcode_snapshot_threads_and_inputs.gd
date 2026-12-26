@@ -695,7 +695,7 @@ func _cover_stalls_ping() -> void:
 		slow.note_engine_frame(frame, wall, steps, 64, 32)
 		var _ts := slow.advance(1.0 / 64.0)
 		slow.sync_from_server(slow.received_tick() + 21, 40.0 if _i < 10 else 600.0)
-	print("    slow client: rtt %d ms, %d held, stalls %d" % [int(slow.rtt_ms()), slow.rtt_rejected(), slow._stalls.size()])
+	print("    slow client: rtt %d ms, %d held, stalls %d" % [int(slow.rtt_ms()), slow.rtt_rejected(), slow.stall_count()])
 	_check("a slow client still learns a real 600 ms link (%d ms)" % int(slow.rtt_ms()),
 		slow.rtt_ms() > 500.0)
 

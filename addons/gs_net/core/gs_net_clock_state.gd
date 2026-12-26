@@ -5,6 +5,9 @@ extends RefCounted
 
 const CHANNEL := "net.clock"
 
+## A setting changed since the library was handed them (gs_net_clock_native.gd).
+var _native_stale := false
+
 ## Largest correction applied per tick, as a fraction of tick duration. 5% is imperceptible in
 ## motion and closes a 100 ms error in about two seconds at 60 Hz; larger reads as a speed-up,
 ## smaller never catches a drifting clock.
@@ -30,7 +33,10 @@ const RTT_STALL_MEMORY := 8
 const RTT_HOLD_SECONDS := 3.0
 
 ## Simulation rate in ticks per second.
-var tick_rate: int = 60
+var tick_rate: int = 60:
+	set(value):
+		tick_rate = value
+		_native_stale = true
 
 ## Current simulation tick. Authoritative on the server, estimated on a client.
 var tick: int = 0
@@ -41,10 +47,16 @@ var is_authority: bool = false
 ## Extra ticks the input timeline runs ahead, on top of half the round trip, to absorb jitter
 ## (2 at 60 Hz lets a command arrive 33 ms late). Raising it costs latency, lowering it costs
 ## discarded commands. [member adaptive_margin] tunes it from observed jitter.
-var input_margin_ticks: int = 2
+var input_margin_ticks: int = 2:
+	set(value):
+		input_margin_ticks = value
+		_native_stale = true
 
 ## Adjust [member input_margin_ticks] from measured jitter.
-var adaptive_margin: bool = true
+var adaptive_margin: bool = true:
+	set(value):
+		adaptive_margin = value
+		_native_stale = true
 
 ## Fractional time carried between frames.
 var _accumulator: float = 0.0
@@ -121,7 +133,10 @@ var _catch_up_count: int = 0
 
 ## How early (ticks) a command should reach the server, at the worst arrival of the last
 ## [constant LEAD_WINDOW_SECONDS]. [code]GSNetConfig.input_lead_slack_ticks[/code].
-var lead_slack_ticks: int = 2
+var lead_slack_ticks: int = 2:
+	set(value):
+		lead_slack_ticks = value
+		_native_stale = true
 
 ## Seconds of reports the lead is held at the most of: long enough to see a link's jitter many
 ## times over, short enough that a link which got quicker gives the latency back within a couple
@@ -198,7 +213,10 @@ var _pace_sorted: Array[float] = []
 ## On (the default): the pace is the median slope between window quickests at least [constant PACE_HOLD_SPAN] apart over
 ## the last [constant PACE_HOLD_WINDOWS], and an anchor inside a session keeps it. Off: the median of three window-to-window
 ## gains, nominal again at every anchor. Why (a stall skews neighbouring windows): docs/timelines.md. A game binds a cvar.
-var pace_hold: bool = true
+var pace_hold: bool = true:
+	set(value):
+		pace_hold = value
+		_native_stale = true
 ## Window quickests [member pace_hold] keeps (10.5 s at 1.5 s windows).
 const PACE_HOLD_WINDOWS := 7
 ## The fewest windows between the two ends of a slope [member pace_hold] takes.

@@ -548,6 +548,7 @@ func _check_two_slips(physics: float) -> void:
 	# second lands, so the slip briefly passes 1; clamped there, the remainder was lost and
 	# that frame moved half a tick less than its time (Airdrift's `headless_feel` caught it).
 	var twice := GSNetClock.new(64, false)
+	twice.use_script()
 	var timeline: Array[float] = []
 	for i in range(40):
 		if i == 10 or i == 15:
@@ -575,6 +576,7 @@ func _test_drawing_through_slips() -> void:
 
 	# 1. Drift. The clock runs its ticks 4% long, so about one physics frame in 25 runs none.
 	var clock := GSNetClock.new(64, false)
+	clock.use_script()
 	clock.set("_drift_scale", 1.04)
 	var t := 0.0
 	var physics_time := 0.0
@@ -597,6 +599,7 @@ func _test_drawing_through_slips() -> void:
 
 	# 2. The receive timeline re-anchors: three ticks forward at once, then one back.
 	var receiving := GSNetClock.new(64, false)
+	receiving.use_script()
 	receiving.set("_synced", true)
 	t = 0.0
 	physics_time = 0.0

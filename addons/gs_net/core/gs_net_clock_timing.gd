@@ -204,3 +204,9 @@ func _held_pace_median(best: Vector2) -> float:
 		return -1.0
 	slopes.sort()
 	return slopes[slopes.size() >> 1]
+
+
+## Folds one snapshot's lateness ([param late_ticks] behind the quickest arrival so far, 0 for one as quick) into [member _arrival_jitter_ms]: what the margin has to cover, since a late snapshot is a late tick of the server and a command stamped for it lands after its tick.
+func _note_arrival_lateness(late_ticks: int) -> void:
+	var late_ms := minf(float(late_ticks) / float(tick_rate) * 1000.0, ARRIVAL_JITTER_CAP_SECONDS * 1000.0)
+	_arrival_jitter_ms += (late_ms - _arrival_jitter_ms) * ARRIVAL_JITTER_GAIN
