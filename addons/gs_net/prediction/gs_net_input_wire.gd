@@ -3,8 +3,10 @@ extends RefCounted
 ## How the commands of one script are read when it declares its layout ([method GSNetInput._wire_layout]): the layout kept once per script,
 ## and GameSpice Sim's [code]GSSimInputRead[/code], which reads a packet's commands and sets their fields in one call. Without the library, with
 ## [member native] false, or for a script that overrides [code]_read[/code] below the one declaring the layout, the script reads. docs/native.md.
+## [code]GSSimInputWire[/code] writes them the same way, once its bits are proven to be those of the script's own [code]_write[/code].
 
 const CLASS := &"GSSimInputRead"
+const WRITER_CLASS := &"GSSimInputWire"
 
 ## False: every command is read in script. For tests and measurements.
 static var native := true
@@ -15,6 +17,11 @@ var layout: PackedFloat64Array
 var names: PackedStringArray
 var _paths: Array[NodePath] = []
 var _reader: Object = null
+var _writer: Object = null
+## False too when the script overrides [code]_write[/code] below the layout: its own runs.
+var _may_write := false
+## The command's own properties the layout sets, or sets a member of.
+var _heads: Array[StringName] = []
 ## False when the script overrides [code]_read[/code] below the layout, which then says nothing about it.
 var _describes := false
 
@@ -28,6 +35,7 @@ static func of(input: RefCounted) -> GSNetInputWire:
 		_found[script] = wire
 		if wire._describes and OS.is_debug_build():
 			wire._prove(script)
+		wire._find_writer(input, script)
 	return wire
 
 
@@ -42,10 +50,14 @@ func _init(input: RefCounted, script: Script) -> void:
 		return
 	for property in names:
 		_paths.append(NodePath(property))
+		var head := StringName(property.get_slice(":", 0))
+		if not property.is_empty() and not _heads.has(head):
+			_heads.append(head)
 	var owner := script
 	while owner.get_base_script() != null and GSNativeHooks.overrides(owner, owner.get_base_script(), ["_wire_layout"]).is_empty():
 		owner = owner.get_base_script()
 	_describes = not GSNativeHooks.overridden(input, owner, ["read", "_read"], "input read")
+	_may_write = _describes and not GSNativeHooks.overridden(input, owner, ["write", "_write"], "input write")
 	if not _describes or not ClassDB.class_exists(CLASS):
 		return
 	_reader = ClassDB.instantiate(CLASS)
@@ -69,6 +81,73 @@ func read_batch(from: GSNetReader, count: int, first: RefCounted, make: Callable
 ## [method GSNetInput.read] of one whole command into [param input], natively.
 func read_one(bytes: PackedByteArray, input: RefCounted) -> void:
 	_reader.call(&"read_one", bytes, input)  # perf-lint: allow dynamic_call as read_batch
+
+
+## Whether the commands are written natively too.
+func writes() -> bool:
+	return native and _writer != null
+
+
+## Whether the layout says what the script reads: [method GSNetInput.round_trip] then reads into a new command, as the server does.
+func describes() -> bool:
+	return _describes
+
+
+## [method GSNetInput.round_trip] natively, through [param fresh], a new command. False, with nothing changed, when the script has to.
+func round_trip(input: RefCounted, fresh: RefCounted) -> bool:
+	return writes() and _writer.call(&"round_trip", input, fresh)  # perf-lint: allow dynamic_call as read_batch
+
+
+## What [param input] writes, read into [param fresh]. False, with nothing changed, when the script has to.
+func copy(input: RefCounted, fresh: RefCounted) -> bool:
+	return writes() and _writer.call(&"copy", input, fresh)  # perf-lint: allow dynamic_call as read_batch
+
+
+## Gives [param input] what [param fresh] holds of the layout, its tick and its delta. The members it held are the caller's and stay as they were.
+func adopt(input: RefCounted, fresh: RefCounted) -> void:
+	input.set(&"tick", fresh.get(&"tick"))  # perf-lint: allow dynamic_call without the library only
+	input.set(&"delta", fresh.get(&"delta"))  # perf-lint: allow dynamic_call without the library only
+	for head in _heads:
+		input.set(head, fresh.get(head))  # perf-lint: allow dynamic_call without the library only
+
+
+## [method GSNetInput.write_batch] natively, at most [param most] commands. False, with nothing written, when the script has to.
+func write_batch(to: GSNetWriter, inputs: Array, most: int) -> bool:  # perf-lint: allow untyped_array the caller's
+	if not writes():
+		return false
+	var run: Array = _writer.call(&"write_batch", inputs, most)  # perf-lint: allow all the library's call and its result
+	if run.is_empty():
+		return false
+	to.write_shifted_run(run[0], run[1])
+	return true
+
+
+## The native writer, kept only when it writes this script's commands to the bit as the script does: a [code]_write[/code] may clamp or skip what
+## a layout cannot say, so it is compared once per script, in every build. A command with [code]native_row()[/code] and
+## [code]native_targets()[/code] is written from those.
+func _find_writer(input: RefCounted, script: Script) -> void:
+	if _reader == null or not _may_write or not ClassDB.class_exists(WRITER_CLASS):
+		return
+	var by_row := input.has_method(&"native_row") and input.has_method(&"native_targets")  # perf-lint: allow dynamic_call once per script, then cached
+	var writer: Object = ClassDB.instantiate(WRITER_CLASS)  # perf-lint: allow dynamic_call once per script, then cached
+	if not writer.call(&"configure", layout, names, script, by_row):  # perf-lint: allow dynamic_call once per script, then cached
+		return
+	var random := RandomNumberGenerator.new()  # perf-lint: allow all once per script, then cached
+	random.seed = 2
+	for sample in 17:
+		var command := input
+		if sample > 0:
+			var bytes := PackedByteArray()  # perf-lint: allow all once per script, then cached
+			bytes.resize(96)
+			for i in bytes.size():
+				bytes[i] = random.randi() & 0xff
+			command = script.new()  # perf-lint: allow all once per script, then cached
+			read_one(bytes, command)
+		var by_hand := GSNetWriter.new(32)  # perf-lint: allow all once per script, then cached
+		command.call(&"write", by_hand)  # perf-lint: allow all once per script, then cached
+		if writer.call(&"write_one", command) != by_hand.to_bytes():  # perf-lint: allow dynamic_call once per script, then cached
+			return
+	_writer = writer
 
 
 ## The layout's fields read in script and set on [param input]. Rows a clear flag passes over keep the value they have.

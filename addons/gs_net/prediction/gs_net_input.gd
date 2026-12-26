@@ -31,6 +31,8 @@ func _read(reader: GSNetReader) -> void:
 ## What [method _write] writes, as [method GSNetReader.read_fields] rows, with a property per row in [method _wire_names]
 ## ([code]move:yaw[/code] for a member's). Declared, GameSpice Sim reads a packet's commands in one call. Constants of the script:
 ## asked once. A [code]_read[/code] kept beside it must read the same; one overridden further down wins over it.
+## The library also writes by it where that gives the bits of [method _write]; a [code]FLAG[/code] row without a name is then
+## set when the first named row behind it holds zero or more. docs/native.md.
 func _wire_layout() -> PackedFloat64Array:
 	return PackedFloat64Array()
 
@@ -101,23 +103,34 @@ func sanitise(tick_rate: int) -> void:
 
 ## Rounds this input in place to exactly what the server will decode: written and read back through the
 ## wire format. The server simulates on the rounded command; simulating on the raw one drifts on
-## every turning tick.
+## every turning tick. By a layout it is read into a new command, so what is not sent has its default, as on the server.
 func round_trip() -> void:
+	var wire := GSNetInputWire.of(self)
+	if not wire.describes():
+		var in_place := GSNetWriter.new(32)
+		write(in_place)
+		read(GSNetReader.new(in_place.to_bytes()))
+		return
+	var fresh: GSNetInput = (get_script() as Script).new()
+	if wire.round_trip(self, fresh):
+		return
 	var writer := GSNetWriter.new(32)
 	write(writer)
-	read(GSNetReader.new(writer.to_bytes()))
+	fresh.read(GSNetReader.new(writer.to_bytes()))
+	wire.adopt(self, fresh)
 
 
 ## A copy of this input with [method _neutralise] applied, for [param p_tick].
 func neutralised(p_tick: int) -> GSNetInput:
 	var copy: GSNetInput = (get_script() as Script).new()
-	var writer := GSNetWriter.new(32)
-	write(writer)
 	var wire := GSNetInputWire.of(copy)
-	if wire.is_native():
-		wire.read_one(writer.to_bytes(), copy)
-	else:
-		copy.read(GSNetReader.new(writer.to_bytes()))
+	if not wire.copy(self, copy):
+		var writer := GSNetWriter.new(32)
+		write(writer)
+		if wire.is_native():
+			wire.read_one(writer.to_bytes(), copy)
+		else:
+			copy.read(GSNetReader.new(writer.to_bytes()))
 	copy.tick = p_tick
 	copy._neutralise()
 	return copy
@@ -142,6 +155,8 @@ const MAX_TICK := 0xFFFFFFFF
 ## Writes [param inputs] (oldest first, ticks ascending) as one batch: a count, the first tick in full
 ## and each later one as the step from the one before, then each input's delta and fields.
 static func write_batch(writer: GSNetWriter, inputs: Array) -> void:
+	if not inputs.is_empty() and GSNetInputWire.of(inputs[-1]).write_batch(writer, inputs, BATCH_MAX):
+		return
 	var count := mini(inputs.size(), BATCH_MAX)
 	var first := inputs.size() - count
 	writer.write_uint(count, 4)

@@ -107,6 +107,150 @@ class WrongInput extends HandInput:
 		return names
 
 
+## A command a layout can say whole: gs-sim writes it.
+class SentInput extends GSNetInput:
+	var move := Vector2.ZERO
+	var look := WireLook.new()
+	var weapon := -1
+	var view_lag := -1
+	var span := 0.0
+	var fine := 0
+	var local_note := ""
+
+	func _write(w: GSNetWriter) -> void:
+		w.write_vector2_range(move, -1.0, 1.0, 8)
+		w.write_angle(look.yaw, 12)
+		w.write_uint(look.buttons, 8)
+		w.write_bool(weapon >= 0)
+		if weapon >= 0:
+			w.write_uint(weapon, 6)
+		w.write_bool(view_lag >= 0)
+		if view_lag >= 0:
+			w.write_uint(view_lag, 6)
+			w.write_float_range(span, 0.0, 1.0, 5)
+		if look.buttons & 5 != 0:
+			w.write_svarint(fine)
+
+	func _wire_layout() -> PackedFloat64Array:
+		return PackedFloat64Array([
+			GSNetReader.Field.VEC2_RANGE, 8, -1.0, 1.0,
+			GSNetReader.Field.ANGLE, 12, 0.0, 0.0,
+			GSNetReader.Field.UINT, 8, 0.0, 0.0,
+			GSNetReader.Field.FLAG, 1, 0.0, 0.0,
+			GSNetReader.Field.UINT, 6, 0.0, 0.0,
+			GSNetReader.Field.FLAG, 2, 0.0, 0.0,
+			GSNetReader.Field.UINT, 6, 0.0, 0.0,
+			GSNetReader.Field.FLOAT_RANGE, 5, 0.0, 1.0,
+			GSNetReader.Field.WHEN, 1, 6.0, 5.0,
+			GSNetReader.Field.SVARINT, 0, 0.0, 0.0,
+		])
+
+	func _wire_names() -> PackedStringArray:
+		return ["move", "look:yaw", "look:buttons", "", "weapon", "", "view_lag", "span", "", "fine"]
+
+	func state() -> Array:
+		return [tick, delta, move, look.yaw, look.buttons, weapon, view_lag, span, fine, local_note]
+
+
+## Overrides _write below the layout: its own must run.
+class LoudInput extends SentInput:
+	static var written := 0
+
+	func _write(w: GSNetWriter) -> void:
+		written += 1
+		super(w)
+
+
+## Writes what its layout cannot say: a weapon past 40 as none.
+class ClampInput extends SentInput:
+	func _wire_layout() -> PackedFloat64Array:
+		return super()
+
+	func _write(w: GSNetWriter) -> void:
+		var held := weapon
+		weapon = weapon if weapon <= 40 else -1
+		super(w)
+		weapon = held
+
+
+func _random_sent_input(tick: int, input: SentInput) -> SentInput:
+	input.tick = tick
+	input.delta = _rng.randf_range(0.0, 0.5)
+	input.move = Vector2(_rng.randf_range(-1.1, 1.1), _rng.randf_range(-1.1, 1.1))
+	input.look.yaw = _rng.randf_range(-720.0, 720.0)
+	input.look.buttons = _rng.randi_range(0, 255)
+	input.weapon = _rng.randi_range(-1, 63)
+	input.view_lag = _rng.randi_range(-1, 63)
+	# Set with nothing to send it, too: the server then holds the default.
+	input.span = _rng.randf()
+	input.fine = _rng.randi_range(-900, 900)
+	input.local_note = "mine"
+	return input
+
+
+## What commands of the script [param make] builds are after round_trip, neutralised and write_batch, from one seed.
+func _sent_run(make: Callable) -> Array:
+	_rng.seed = 4242
+	var out: Array = []
+	for i in 200:
+		var inputs: Array[GSNetInput] = []
+		for k in _rng.randi_range(0, 18):
+			inputs.append(_random_sent_input(1000 + i * 40 + k * _rng.randi_range(1, 2), make.call()))
+		var writer := GSNetWriter.new(32)
+		writer.write_uint(1, i % 8 + 1)
+		GSNetInput.write_batch(writer, inputs)
+		writer.write_uint(5, 3)
+		out.append([writer.to_bytes(), writer.bit_length()])
+		var one := _random_sent_input(i, make.call())
+		out.append((one.neutralised(i + 7) as SentInput).state())
+		var look := one.look
+		var yaw := look.yaw
+		one.round_trip()
+		out.append([one.state(), look != one.look, look.yaw == yaw])
+	return out
+
+
+func _test_input_sent() -> void:
+	print("")
+	print("[input written]")
+	var was := GSNetInputWire.native
+	var make := func() -> GSNetInput: return SentInput.new()
+	GSNetInputWire.native = false
+	var script := _sent_run(make)
+	var clamped := _sent_run(func() -> GSNetInput: return ClampInput.new())
+	GSNetInputWire.native = true
+	var last: Array = script[-1]
+	_check("round_trip leaves the caller's member and its own fields alone", last[1] and last[2] and last[0][-1] == "mine")
+	var apart := _random_sent_input(5, SentInput.new())
+	var sent := GSNetWriter.new()
+	apart.write(sent)
+	var served := SentInput.new()
+	served.read(GSNetReader.new(sent.to_bytes()))
+	apart.round_trip()
+	served.local_note = "mine"
+	_check("round_trip gives what the server reads", apart.state() == served.state())
+	_check("a _write overridden below the layout runs", not GSNetInputWire.of(LoudInput.new()).writes())
+	LoudInput.written = 0
+	_random_sent_input(3, LoudInput.new()).round_trip()
+	_check("once per round trip", LoudInput.written == 1)
+	if not GSNetInputWire.of(SentInput.new()).is_native() or not ClassDB.class_exists(GSNetInputWire.WRITER_CLASS):
+		_missing_native("gs-sim's command writing", 4)
+		GSNetInputWire.native = was
+		return
+	_check("gs-sim writes a command its layout says whole", GSNetInputWire.of(SentInput.new()).writes())
+	_check("and leaves one it does not to the script", not GSNetInputWire.of(ClampInput.new()).writes()
+		and _sent_run(func() -> GSNetInput: return ClampInput.new()) == clamped)
+	var _before: Variant = ClassDB.class_call_static(&"GSSimCalls", &"take")
+	ClassDB.class_call_static(&"GSSimCalls", &"set_enabled", true)
+	var native := _sent_run(make)
+	ClassDB.class_call_static(&"GSSimCalls", &"set_enabled", false)
+	var calls: Dictionary = ClassDB.class_call_static(&"GSSimCalls", &"take")
+	_check("batches, silent copies and round trips are the script's to the bit", native == script)
+	_check("one native call each", int(calls.get("GSSimInputWire.round_trip", 0)) == 200
+		and int(calls.get("GSSimInputWire.copy", 0)) == 200)
+	GSNetInputWire.native = was
+
+
 func _random_wire_input(tick: int, input := WireInput.new()) -> WireInput:
 	input.tick = tick
 	input.delta = _rng.randf_range(0.0, 0.5)
