@@ -421,7 +421,7 @@ func _test_dropped_time() -> void:
 			int(calm["lost_ms"]), int(calm["floors"])],
 		int(calm["lost_ms"]) == 0 and int(calm["floors"]) == 0)
 	# Not exactly the same clock any more: following the wall also discounts a frame longer than
-	# the last second has seen (GSNetClock._discount_long_frame), which these random frames
+	# the last second has seen (discount_long_frame in gs-sim's clock.rs), which these random frames
 	# have now and then. Never a worse one.
 	_check("and the clock does no worse than when handed only the steps (%d late, %d)" % [
 			int(calm["late"]), int(calm_blind["late"])],

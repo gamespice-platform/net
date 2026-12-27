@@ -1,13 +1,9 @@
 extends "gs_net_clock_timing.gd"
 
-## The half of [GSNetClock] that hands a client's clock to GameSpice Sim's [code]GSSimNetClock[/code]: one call an
-## [method GSNetClock.advance], a snapshot or a lead report. The numbers come back into the members below, so what reads them is
-## script either way. Without the library, with [member native] false, on a server or in a subclass the script runs. docs/native.md.
+## The half of [GSNetClock] that hands a clock to GameSpice Sim's [code]GSSimNetClock[/code], which it needs: one call an
+## [method GSNetClock.advance], a snapshot or a lead report. The numbers come back into the members the reads use. docs/native.md.
 
 const NATIVE_CLASS := &"GSSimNetClock"
-
-## False: clocks made from now on run in script. For tests and measurements.
-static var native := true
 
 var _native: RefCounted = null
 
@@ -25,20 +21,16 @@ func is_native() -> bool:
 	return _native != null
 
 
-## Runs this clock in script from here on: for a test that reaches into the script's own state. Call it before the first [method GSNetClock.advance].
-func use_script() -> void:
-	_native = null
-
-
 ## How many stalls are remembered for the round trips measured across them.
 func stall_count() -> int:
-	return _native.call(&"stall_count") if _native != null else _stalls.size()
+	return _native.call(&"stall_count")
 
 
-func _find_native() -> void:
-	if native and ClassDB.class_exists(NATIVE_CLASS):
-		_native = ClassDB.instantiate(NATIVE_CLASS)
-		_native_stale = true
+func _make_native() -> void:
+	_native = ClassDB.instantiate(NATIVE_CLASS)
+	if _native == null:
+		GSLog.error(CHANNEL, "GameSpice Sim is missing: a clock cannot run", {"class": NATIVE_CLASS})
+	_native_stale = true
 
 
 func _configure_native() -> void:
@@ -51,6 +43,18 @@ func _advance_native(delta: float, max_ticks: int, served: bool) -> int:
 		_configure_native()
 	return _take_row(_native.call(&"advance", delta, max_ticks, follow_engine_time, served,
 		tick, _received_tick, _receive_slip, _slip))
+
+
+func _advance_authority_native(delta: float, max_ticks: int) -> int:
+	if _native_stale:
+		_configure_native()
+	return _take_row(_native.call(&"advance_authority", delta, max_ticks, tick))
+
+
+func _lead_error_native() -> float:
+	if _native_stale:
+		_configure_native()
+	return _native.call(&"lead_error", tick, _received_tick)
 
 
 func _sync_native(sampled: int, rtt: float, served: bool) -> void:
@@ -156,7 +160,7 @@ func _log_note(note: PackedFloat64Array) -> void:
 				{"rtt": snappedf(a, 0.1), "held": snappedf(b, 0.1), "base": snappedf(c, 0.1), "held_count": int(note[13])})
 
 
-## The numbers a noted decision was made from, as [method _state_fields] has them, then [param own].
+## The numbers a noted decision was made from, then [param own].
 func _noted(note: PackedFloat64Array, own: Dictionary) -> Dictionary:
 	var fields := _fields(int(note[1]), int(note[2]), note[3], note[4], note[5], int(note[6]), int(note[7]),
 		note[8], note[9] != 0.0)
@@ -164,13 +168,7 @@ func _noted(note: PackedFloat64Array, own: Dictionary) -> Dictionary:
 	return fields
 
 
-## The numbers a clock decision was made from, for a log line: what a snap or a lead report is
-## read against.
-func _state_fields() -> Dictionary:
-	return _fields(tick, _received_tick, _local_ticks, _rtt_ms, jitter_ms(), one_way_ticks(), _target_lead(),
-		_lead_target, _lead_live)
-
-
+## The numbers a clock decision was made from: what a snap or a lead report is read against.
 static func _fields(at: int, received: int, local: float, rtt: float, jitter: float, one_way: int, lead: int,
 		reported: float, live: bool) -> Dictionary:
 	return {

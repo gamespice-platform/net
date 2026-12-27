@@ -548,13 +548,13 @@ func _check_two_slips(physics: float) -> void:
 	# second lands, so the slip briefly passes 1; clamped there, the remainder was lost and
 	# that frame moved half a tick less than its time (Airdrift's `headless_feel` caught it).
 	var twice := GSNetClock.new(64, false)
-	twice.use_script()
 	var timeline: Array[float] = []
 	for i in range(40):
 		if i == 10 or i == 15:
-			# A physics frame that runs no tick: a tick's worth less in the accumulator.
-			twice.set("_accumulator", float(twice.get("_accumulator")) - twice.tick_duration())
-		var _steps := twice.advance(physics)
+			# A physics frame that runs no tick.
+			var _none := twice.advance(0.0)
+		else:
+			var _steps := twice.advance(physics)
 		timeline.append(float(twice.tick) - 1.0 + twice.render_alpha(0.0, physics))
 	var least := INF
 	var most := -INF
@@ -576,8 +576,6 @@ func _test_drawing_through_slips() -> void:
 
 	# 1. Drift. The clock runs its ticks 4% long, so about one physics frame in 25 runs none.
 	var clock := GSNetClock.new(64, false)
-	clock.use_script()
-	clock.set("_drift_scale", 1.04)
 	var t := 0.0
 	var physics_time := 0.0
 	var drawn: Array[float] = []
@@ -586,7 +584,7 @@ func _test_drawing_through_slips() -> void:
 		t += frame
 		while physics_time + physics <= t:
 			physics_time += physics
-			var _steps := clock.advance(physics)
+			var _steps := clock.advance(physics / 1.04)
 		var frac := (t - physics_time) / physics
 		drawn.append(float(clock.tick) - 1.0 + clock.render_alpha(frac, physics))
 		naive.append(float(clock.tick) - 1.0 + frac)
@@ -599,8 +597,8 @@ func _test_drawing_through_slips() -> void:
 
 	# 2. The receive timeline re-anchors: three ticks forward at once, then one back.
 	var receiving := GSNetClock.new(64, false)
-	receiving.use_script()
-	receiving.set("_synced", true)
+	var settling := GSNetClock.SETTLE_SAMPLES
+	receiving.sync_from_server(1000, 0.0)
 	t = 0.0
 	physics_time = 0.0
 	drawn.clear()
@@ -610,11 +608,11 @@ func _test_drawing_through_slips() -> void:
 		while physics_time + physics <= t:
 			physics_time += physics
 			var _steps := receiving.advance(physics)
+			if i >= 288 and settling > 0:
+				settling -= 1
+				receiving.sync_from_server(receiving.received_tick() - 2, 0.0)
 		if i == 144:
-			receiving.call("_follow_arrival", receiving.received_tick() + 3, false)
-		if i == 288:
-			for _n in range(GSNetClock.SETTLE_SAMPLES):
-				receiving.call("_follow_arrival", receiving.received_tick() - 2, false)
+			receiving.sync_from_server(receiving.received_tick() + 3, 0.0)
 		var frac := (t - physics_time) / physics
 		drawn.append(float(receiving.received_tick()) + receiving.render_alpha(frac, physics) \
 			+ receiving.receive_slip(frac, physics))
