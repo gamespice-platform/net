@@ -346,27 +346,14 @@ func _test_read_fields() -> void:
 		"string": single.read_string(32), "angle": single.read_angle(12), "quat": single.read_quaternion(9),
 		"list": [{"a": 5, "b": -5}, {"a": 6, "b": -6}], "map": {"rule": 2.5}, "tail": 77, "ok": true,
 	}
-	var was := GSNetReader.native_unpack
-	GSNetReader.native_unpack = false
-	var script := GSNetReader.new(bytes)
-	_check("read_fields gives what the single reads give", script.read_fields(layout, names) == expected and script.ok())
+	var whole := GSNetReader.new(bytes)
+	_check("read_fields gives what the single reads give", whole.read_fields(layout, names) == expected and whole.ok()
+		and whole.bit_position() == single.bit_position())
 	var cuts: Array[bool] = []
 	for size in bytes.size():
 		cuts.append(GSNetReader.new(bytes.slice(0, size)).read_fields(layout, names)["ok"])
 	# Without its last byte the body ends at the OPTIONAL row, which is an older sender's.
 	_check("a body cut anywhere before its optional tail is refused", cuts.count(true) == 1 and cuts[-1])
-	GSNetReader.native_unpack = true
-	if GSNetReader._native_unpacker() == null:
-		_missing_native("gs-sim's read_fields parity", 2)
-	else:
-		var native := GSNetReader.new(bytes)
-		_check("gs-sim's read_fields is the script's", native.read_fields(layout, names) == expected
-			and native.bit_position() == script.bit_position())
-		var same := true
-		for size in bytes.size():
-			same = same and GSNetReader.new(bytes.slice(0, size)).read_fields(layout, names)["ok"] == cuts[size]
-		_check("gs-sim refuses the same cut bodies", same)
-	GSNetReader.native_unpack = was
 
 
 ## A comparison that cannot run without gs-sim fails here; only CI, which has no native library, may skip it.

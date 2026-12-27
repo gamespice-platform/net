@@ -213,12 +213,9 @@ func _sent_run(make: Callable) -> Array:
 func _test_input_sent() -> void:
 	print("")
 	print("[input written]")
-	var was := GSNetInputWire.native
 	var make := func() -> GSNetInput: return SentInput.new()
-	GSNetInputWire.native = false
-	var script := _sent_run(make)
+	var script := _sent_run(func() -> GSNetInput: return LoudInput.new())
 	var clamped := _sent_run(func() -> GSNetInput: return ClampInput.new())
-	GSNetInputWire.native = true
 	var last: Array = script[-1]
 	_check("round_trip leaves the caller's member and its own fields alone", last[1] and last[2] and last[0][-1] == "mine")
 	var apart := _random_sent_input(5, SentInput.new())
@@ -233,10 +230,6 @@ func _test_input_sent() -> void:
 	LoudInput.written = 0
 	_random_sent_input(3, LoudInput.new()).round_trip()
 	_check("once per round trip", LoudInput.written == 1)
-	if not GSNetInputWire.of(SentInput.new()).is_native() or not ClassDB.class_exists(GSNetInputWire.WRITER_CLASS):
-		_missing_native("gs-sim's command writing", 4)
-		GSNetInputWire.native = was
-		return
 	_check("gs-sim writes a command its layout says whole", GSNetInputWire.of(SentInput.new()).writes())
 	_check("and leaves one it does not to the script", not GSNetInputWire.of(ClampInput.new()).writes()
 		and _sent_run(func() -> GSNetInput: return ClampInput.new()) == clamped)
@@ -248,7 +241,6 @@ func _test_input_sent() -> void:
 	_check("batches, silent copies and round trips are the script's to the bit", native == script)
 	_check("one native call each", int(calls.get("GSSimInputWire.round_trip", 0)) == 200
 		and int(calls.get("GSSimInputWire.copy", 0)) == 200)
-	GSNetInputWire.native = was
 
 
 func _random_wire_input(tick: int, input := WireInput.new()) -> WireInput:
@@ -315,17 +307,11 @@ func _test_input_wire() -> void:
 	print("")
 	print("[input wire]")
 	var packets := _wire_packets()
-	var was := GSNetInputWire.native
-	var was_unpack := GSNetReader.native_unpack
 	var make := func() -> GSNetInput: return WireInput.new()
-	GSNetInputWire.native = false
-	GSNetReader.native_unpack = false
 	var hand := _read_wire(packets, func() -> GSNetInput: return HandInput.new())
 	var script := _read_wire(packets, make)
 	var held := _random_wire_input(77)
 	var silent := (held.neutralised(78) as WireInput).state()
-	GSNetInputWire.native = true
-	GSNetReader.native_unpack = was_unpack
 	_check("a declared layout reads what _read by hand does (%d packets)" % packets.size(), script == hand)
 	_check("a silent player's copy keeps its look and drops its buttons", silent[0] == 78 and silent[3] != 0.0 and silent[5] == 0)
 	_check("a _read overridden below the layout reads in script", not GSNetInputWire.of(HandInput.new()).is_native())
@@ -336,11 +322,7 @@ func _test_input_wire() -> void:
 	var pressed := WrongInput.new()
 	pressed.look.buttons = 200
 	_check("and names the fields of a layout that is wrong", GSNetInputWire.differences(pressed) == PackedStringArray(["look:pitch"]))
-	if not GSNetInputWire.of(WireInput.new()).is_native():
-		_missing_native("gs-sim's command reading", 3)
-	else:
-		_native_wire(packets, script, held, silent)
-	GSNetInputWire.native = was
+	_native_wire(packets, script, held, silent)
 
 
 func _native_wire(packets: Array[PackedByteArray], script: Array[Array], held: WireInput, silent: Array) -> void:

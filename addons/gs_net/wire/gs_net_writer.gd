@@ -8,20 +8,16 @@ extends RefCounted
 ## multi-gigabyte allocation before anything notices.
 const MAX_BYTES := 1 << 22
 
-## With gs-sim's [code]GSSimNetBits[/code] (docs/native.md), [method write_bits] queues [code](value, bits)[/code] and one native
-## call packs the queue when the bytes are read, the same to the bit. False (gs-game cvar [code]net_writer_native 0[/code]) or
-## no library: the script loop below. Read at construction.
-static var native_pack := true
+## [method write_bits] queues [code](value, bits)[/code] and one call to gs-sim's [code]GSSimNetBits[/code] packs the queue when the bytes are
+## read (docs/native.md).
 const NATIVE_CLASS := &"GSSimNetBits"
-static var _packer: Object = null
-static var _packer_looked := false
+static var _packer: Object = ClassDB.instantiate(NATIVE_CLASS)
 
 var _bytes: PackedByteArray = PackedByteArray()
 var _bit_pos: int = 0
-## Native pack: the queued pairs, and the bits [member _bytes] already holds.
+## The queued pairs, and the bits [member _bytes] already holds.
 var _pending: PackedInt64Array = PackedInt64Array()
 var _packed_bits: int = 0
-var _deferred: bool = false
 
 ## Set when a write was refused. Checked once at the end rather than per call, so
 ## the common path stays branch-free at the call site.
@@ -34,16 +30,6 @@ func _init(reserve_bytes: int = 256) -> void:
 	# spirit, done by simply letting append grow it from a sensible start.
 	if reserve_bytes > 0:
 		_bytes.resize(0)
-	_deferred = native_pack and _native_packer() != null
-
-
-## The shared [code]GSSimNetBits[/code], or null without the library. Looked up once per process.
-static func _native_packer() -> Object:
-	if not _packer_looked:
-		_packer_looked = true
-		if ClassDB.class_exists(NATIVE_CLASS):
-			_packer = ClassDB.instantiate(NATIVE_CLASS)
-	return _packer
 
 
 ## Packs the queued writes into [member _bytes]. Everything that reads or appends bytes directly calls it first.
@@ -63,39 +49,13 @@ func write_bits(value: int, bits: int) -> void:
 		push_error("GSNetWriter.write_bits: bits must be 1..64, got %d" % bits)
 		return
 
-	if _deferred:
-		# Refused whole at the ceiling (the loop below writes what fits first): either way the buffer is discarded.
-		if ((_bit_pos + bits + 7) >> 3) > MAX_BYTES:
-			overflowed = true
-			return
-		_pending.append(value)
-		_pending.append(bits)
-		_bit_pos += bits
+	# Refused whole at the ceiling: the buffer is discarded either way.
+	if ((_bit_pos + bits + 7) >> 3) > MAX_BYTES:
+		overflowed = true
 		return
-
-	var remaining := bits
-	# Masking first means a caller passing a value wider than `bits` truncates
-	# rather than corrupting the following fields.
-	var v := value if bits >= 64 else value & ((1 << bits) - 1)
-
-	while remaining > 0:
-		var byte_index := _bit_pos >> 3
-		var bit_offset := _bit_pos & 7
-		var take := mini(8 - bit_offset, remaining)
-
-		if byte_index >= _bytes.size():
-			if _bytes.size() >= MAX_BYTES:
-				overflowed = true
-				return
-			_bytes.append(0)
-
-		# The masks written out rather than through `_mask`: `take` is at most 8, and a
-		# static call per byte was most of what writing an entity's header cost.
-		_bytes[byte_index] |= (v & ((1 << take) - 1)) << bit_offset
-
-		v >>= take
-		_bit_pos += take
-		remaining -= take
+	_pending.append(value)
+	_pending.append(bits)
+	_bit_pos += bits
 
 
 static func _mask(bits: int) -> int:

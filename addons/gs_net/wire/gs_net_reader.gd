@@ -32,7 +32,6 @@ enum Field {
 ## or no library: the script reads. The same values either way.
 static var native_unpack := true
 static var _unpacker: Object = null
-static var _unpacker_looked := false
 
 var _bytes: PackedByteArray
 var _bit_pos: int = 0
@@ -385,163 +384,26 @@ func ok() -> bool:
 	return not exhausted
 
 
-## A whole message body read by its layout: [param layout] is rows of [code](kind, bits, min, max)[/code] ([enum Field]) and [param names] has
-## one name per row (empty: read, not kept). The fields by name, plus [code]ok[/code]; when that is false the rest is not to be trusted and may be missing. Keep both
-## as constants of the message: this is one native call with gs-sim, and the same reads in script without.
+## A whole message body read by its layout in one native call: [param layout] is rows of [code](kind, bits, min, max)[/code] ([enum Field]) and
+## [param names] has one name per row (empty: read, not kept). The fields by name, plus [code]ok[/code]; when that is false the rest is not to be
+## trusted and may be missing. Keep both as constants of the message.
 func read_fields(layout: PackedFloat64Array, names: PackedStringArray) -> Dictionary:  # perf-lint: allow untyped_array fields of mixed types
-	if native_unpack and not exhausted:
-		var unpacker: Object = _native_unpacker()
-		if unpacker != null:
-			# One call per message in place of one per field; the class is absent on the web, so it cannot be typed.
-			var read := unpacker.call(&"unpack", _bytes, _bit_pos, _end_bits, layout, names) as Dictionary  # perf-lint: allow dynamic_call
-			if not read.is_empty():
-				_bit_pos = read["bit_pos"]
-				read.erase("bit_pos")
-				exhausted = not read["ok"]
-				return read
-	var out := {}  # perf-lint: allow alloc the message this returns
-	_read_rows(layout, names, out)
-	out["ok"] = not exhausted
-	return out
+	if exhausted:
+		return {"ok": false}
+	if _unpacker == null:
+		_unpacker = ClassDB.instantiate(&"GSSimNetBits")
+	# One call per message in place of one per field.
+	var read := _unpacker.call(&"unpack", _bytes, _bit_pos, _end_bits, layout, names) as Dictionary  # perf-lint: allow dynamic_call
+	if read.is_empty():
+		push_error("GSNetReader.read_fields: gs-sim does not know this layout (%d rows, %d names)" % [layout.size() >> 2, names.size()])
+		exhausted = true
+		return {"ok": false}
+	_bit_pos = read["bit_pos"]
+	read.erase("bit_pos")
+	exhausted = not read["ok"]
+	return read
 
 
-## The shared [code]GSSimNetBits[/code] when it has [code]unpack[/code] (an older library has only the writer's half), or null.
-static func _native_unpacker() -> Object:
-	if not _unpacker_looked:
-		_unpacker_looked = true
-		if ClassDB.class_exists(&"GSSimNetBits") and ClassDB.class_has_method(&"GSSimNetBits", &"unpack"):
-			_unpacker = ClassDB.instantiate(&"GSSimNetBits")
-	return _unpacker
-
-
-func _read_rows(layout: PackedFloat64Array, names: PackedStringArray, out: Dictionary) -> void:  # perf-lint: allow untyped_array fields of mixed types
-	var row: int = 0
-	while row < names.size():
-		var kind: int = int(layout[row * 4])
-		if kind == Field.OPTIONAL:
-			if exhausted or bits_remaining() < int(layout[row * 4 + 1]):
-				return
-		elif kind == Field.LIST or kind == Field.MAP:
-			var limit: int = int(layout[row * 4 + 2])
-			var count: int = read_varint()
-			if exhausted or count < 0 or (limit > 0 and count > limit):
-				exhausted = true
-				return
-			if kind == Field.LIST:
-				var span: int = int(layout[row * 4 + 1])
-				_keep(out, names[row], _read_list(layout, names, row + 1, span, count))
-				row += span
-			else:
-				_keep(out, names[row], _read_map(layout, row + 1, count))
-				row += 2
-		elif kind == Field.FLAG:
-			var written: bool = read_bool()
-			_keep(out, names[row], written)
-			if not written:
-				row += int(layout[row * 4 + 1])
-		elif kind == Field.WHEN:
-			# A row passed over tests as zero.
-			var tested: int = out.get(names[row - int(layout[row * 4 + 2])], 0)
-			if tested & int(layout[row * 4 + 3]) == 0:
-				row += int(layout[row * 4 + 1])
-		elif kind == Field.TUPLES:
-			var written: int = read_varint()
-			var count: int = written + int(layout[row * 4 + 2])
-			var limit: int = int(layout[row * 4 + 3])
-			if exhausted or written < 0 or count < written or (limit > 0 and count > limit):
-				exhausted = true
-				return
-			var span: int = int(layout[row * 4 + 1])
-			_keep(out, names[row], _read_tuples(layout, row + 1, span, count))
-			row += span
-		else:
-			_keep(out, names[row], _read_row(layout, row))
-		row += 1
-
-
-static func _keep(out: Dictionary, field: String, value: Variant) -> void:  # perf-lint: allow untyped_array fields of mixed types
-	if not field.is_empty():
-		out[field] = value
-
-
-func _read_list(layout: PackedFloat64Array, names: PackedStringArray, first: int, span: int, count: int) -> Array:  # perf-lint: allow untyped_array fields of mixed types
-	var items := []  # perf-lint: allow alloc the list this returns
-	for _i: int in count:
-		var item := {}  # perf-lint: allow alloc one entry of the message
-		for row: int in range(first, first + span):
-			_keep(item, names[row], _read_row(layout, row))
-		if exhausted:
-			break
-		items.append(item)
-	return items
-
-
-func _read_tuples(layout: PackedFloat64Array, first: int, span: int, count: int) -> Array:  # perf-lint: allow untyped_array fields of mixed types
-	var items := []  # perf-lint: allow alloc the list this returns
-	for _i: int in count:
-		var item := []  # perf-lint: allow alloc one entry of the message
-		var row: int = first
-		while row < first + span:
-			if int(layout[row * 4]) != Field.FLAG:
-				item.append(_read_row(layout, row))
-			elif not read_bool():
-				row += int(layout[row * 4 + 1])
-			row += 1
-		if exhausted:
-			break
-		items.append(item)
-	return items
-
-
-func _read_map(layout: PackedFloat64Array, first: int, count: int) -> Dictionary:  # perf-lint: allow untyped_array fields of mixed types
-	var pairs := {}  # perf-lint: allow alloc the map this returns
-	for _i: int in count:
-		var key: Variant = _read_row(layout, first)
-		var value: Variant = _read_row(layout, first + 1)
-		if exhausted:
-			break
-		pairs[key] = value
-	return pairs
-
-
-func _read_row(layout: PackedFloat64Array, row: int) -> Variant:
-	var bits: int = int(layout[row * 4 + 1])
-	var low: float = layout[row * 4 + 2]
-	var high: float = layout[row * 4 + 3]
-	match int(layout[row * 4]):
-		Field.UINT:
-			return read_bits(bits)
-		Field.BOOL:
-			return read_bits(1) == 1
-		Field.VARINT:
-			return read_varint() + int(low)
-		Field.SVARINT:
-			return read_svarint()
-		Field.FLOAT_RANGE:
-			return read_float_range(low, high, bits)
-		Field.FLOAT32:
-			return read_float32()
-		Field.VEC2_RANGE:
-			return read_vector2_range(low, high, bits)
-		Field.VEC3_RANGE:
-			return read_vector3_range(low, high, bits)
-		Field.VEC3_F32:
-			var x: float = read_float32()
-			var y: float = read_float32()
-			return Vector3(x, y, read_float32())
-		Field.STRING:
-			return read_string(bits)
-		Field.ANGLE:
-			return read_angle(bits)
-		Field.QUATERNION:
-			return read_quaternion(bits)
-	push_error("GSNetReader.read_fields: a row of an unknown kind")
-	exhausted = true
-	return null
-
-
-# The same as [method GSNetWriter._mask] and [method GSNetWriter.bits_for_step]. Kept here so this
-# file does not name GSNetWriter, which names this one back (the two parsers would never be freed).
 static func _mask(bits: int) -> int:
 	if bits >= 64:
 		return -1

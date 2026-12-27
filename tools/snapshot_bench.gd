@@ -2,7 +2,6 @@ extends Node
 
 ## Snapshot cost on a scripted server: N peers each owning a predicted player, plus NPCs, moving every tick. Run: [code]res://tools/snapshot_bench.tscn
 ## -- --peers=100 --npcs=213[/code]; [code]--hash[/code] prints a digest of every payload, [code]BENCH {json}[/code] the result;
-## [code]--no-sim-codec[/code] keeps [GSNetSimCodec] off for a with/without comparison.
 
 class Player extends GSNetBehaviour:
 	var position := Vector3.ZERO
@@ -102,7 +101,6 @@ func _ready() -> void:
 			"--split": _split = true
 			"--native": _native = true
 			"--native-interest": _native = true; _native_interest = true
-			"--no-sim-codec": GSNetSimCodec.enabled = false
 			"--client": _client = true
 	_run.call_deferred()
 
@@ -198,7 +196,6 @@ func _run() -> void:
 		total += t
 	var row := {
 		"peers": _peers, "npcs": _npcs, "relevance": _relevance, "workers": _workers, "native": host._native_note if _native else "off",
-		"sim_codec": GSNetSimCodec.available(),
 		"far_every": _far_every, "far_tiers": _far_tiers, "send_budget": _send_budget, "mean_ms": snappedf(total / times.size(), 0.01),
 		"p50_ms": snappedf(times[times.size() / 2], 0.01),
 		"min_ms": snappedf(times[0], 0.01),

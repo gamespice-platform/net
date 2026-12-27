@@ -115,7 +115,7 @@ func hold(interpolator: GSNetInterpolator, identity: GSNetIdentity) -> void:
 		var flags := PackedByteArray()
 		for i in range(behaviour.net_vars.size()):
 			var declaration := behaviour.net_vars[i]
-			if codec == null or not codec.is_native(i) or declaration.change_handler.is_valid():
+			if not codec.is_native(i) or declaration.change_handler.is_valid():
 				_never[net_id] = true
 				return
 			names.append(declaration.property)

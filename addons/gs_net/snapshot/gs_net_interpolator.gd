@@ -121,12 +121,6 @@ func push(net_id: int, tick: int, values: Dictionary) -> void:
 	_native.push(net_id, tick, values)
 
 
-## [method push] at [param tick] for every entity in [param net_ids] whose state did not change: each gets a sample with its newest sample's values. Returns the ids it could not repeat (no
-## earlier sample, or one at this tick or later), for the caller to [method push] the ordinary way.
-func push_repeat_batch(net_ids: PackedInt64Array, tick: int) -> PackedInt64Array:
-	return _native.push_repeat(net_ids, tick)
-
-
 ## Notes that a snapshot arrived, for the adaptive buffer.
 ## Once per snapshot, not per entity: what is measured is how regularly packets land.
 func note_arrival() -> void:

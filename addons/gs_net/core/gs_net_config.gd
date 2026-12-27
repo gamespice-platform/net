@@ -65,11 +65,6 @@ static var native_submit_batch := true
 ## Environment [code]GS_NET_NATIVE_READS[/code], command line [code]--net-native-reads[/code].
 @export_range(0, 2) var native_reads: int = 1
 
-## Encode and decode snapshot states in GameSpice Sim's native codec ([GSNetSimCodec]) when GameSpice Sim is loaded: same bytes and values, cheaper;
-## the GDScript codec otherwise and always on the web. Covers what [member native] does not (a client's decode, a server without GameSpice Net's
-## library). [code]GS_NET_SIM_CODEC=0[/code] or [code]--net-sim-codec=false[/code] turns it off.
-@export var sim_codec: bool = true
-
 ## On a client, run [method GSNetBehaviour._net_state_applied] only for a behaviour whose read changed a value (one not in its baseline, of another type, or unequal), or that sets
 ## [member GSNetBehaviour.state_applied_every_snapshot]; a predicted entity's rewind always runs it. An entity the snapshot repeats unchanged costs no hook call, natively
 ## ([GSNetSnapshotBatch]) or in GDScript. Same final state for a hook that only copies the replicated values onto the game; false calls it on every snapshot, as before API 26.

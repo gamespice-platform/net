@@ -1,15 +1,13 @@
 class_name GSNetInputWire
 extends RefCounted
 ## How the commands of one script are read when it declares its layout ([method GSNetInput._wire_layout]): the layout kept once per script,
-## and GameSpice Sim's [code]GSSimInputRead[/code], which reads a packet's commands and sets their fields in one call. Without the library, with
-## [member native] false, or for a script that overrides [code]_read[/code] below the one declaring the layout, the script reads. docs/native.md.
+## and GameSpice Sim's [code]GSSimInputRead[/code], which reads a packet's commands and sets their fields in one call. For a
+## script that overrides [code]_read[/code] below the one declaring the layout, the script reads. docs/native.md.
 ## [code]GSSimInputWire[/code] writes them the same way, once its bits are proven to be those of the script's own [code]_write[/code].
 
 const CLASS := &"GSSimInputRead"
 const WRITER_CLASS := &"GSSimInputWire"
 
-## False: every command is read in script. For tests and measurements.
-static var native := true
 static var _found: Dictionary[Script, GSNetInputWire] = {}
 
 var layout: PackedFloat64Array
@@ -66,7 +64,7 @@ func _init(input: RefCounted, script: Script) -> void:
 
 
 func is_native() -> bool:
-	return native and _reader != null
+	return _reader != null
 
 
 ## [method GSNetInput.read_batch] past its count, natively: [param first] and what [param make] returns, each set as read.
@@ -85,7 +83,7 @@ func read_one(bytes: PackedByteArray, input: RefCounted) -> void:
 
 ## Whether the commands are written natively too.
 func writes() -> bool:
-	return native and _writer != null
+	return _writer != null
 
 
 ## Whether the layout says what the script reads: [method GSNetInput.round_trip] then reads into a new command, as the server does.

@@ -60,7 +60,6 @@ var _share_dirty: bool = false
 const _KEPT_READS := 17
 ## The "serial no longer kept" default for [method _dirty_since]'s lookup: shared and read-only.
 const _NO_READS := {}
-const _NO_RATED: Array[StringName] = []  # [method _encode]'s empty rated list: shared, read-only.
 
 
 ## The snapshot's clock, read once by the manager for every peer ([method begin_snapshot_reads]), or -1 outside one: what [member GSNetVar.max_rate] is measured against.
@@ -176,7 +175,7 @@ func _bind(config: GSNetConfig) -> void:
 			_align_mask |= 1 << i
 
 	_registered = true
-	_sim_codec = GSNetSimCodec.create(net_vars, config)
+	_sim_codec = GSNetSimCodec.create(self)
 	_Statics.layout_version += 1
 
 	# A behaviour that declares nothing is legal — it may exist only for
@@ -549,37 +548,7 @@ func _encoded_for(declarations: Array[GSNetVar], pad: int) -> Array:
 ##
 ## An index per property rather than a bitmask: smaller with a handful of properties, and needs only the shared registration order.
 func _encode(declarations: Array[GSNetVar], pad: int = 0) -> Array:
-	if _sim_codec != null:
-		var native := GSNetSimCodec.encode(self, declarations, pad)
-		if not native.is_empty():
-			return native
-	var scratch := GSNetWriter.new(64)
-	var recorded := {}
-	var rated: Array[StringName] = _NO_RATED
-
-	if pad > 0:
-		scratch.write_bits(0, pad)
-
-	scratch.write_uint(declarations.size(), 6)
-
-	for declaration in declarations:
-		var index := int(_index_of.get(declaration, -1))
-		if index < 0:
-			index = net_vars.find(declaration)
-		if index < 0:
-			continue
-
-		var value: Variant = _read_for_send(declaration.property)
-
-		scratch.write_uint(index, 6)
-		declaration.write(scratch, value)
-		recorded[declaration.property] = value
-		if declaration.max_rate > 0.0:
-			if rated.is_read_only():
-				rated = []  # perf-lint: allow alloc only for sets holding a rate-limited property
-			rated.append(declaration.property)
-
-	return [scratch.to_bytes(), scratch.bit_length(), recorded, rated]
+	return _sim_codec.call(&"encode_state", self, declarations, pad)
 
 
 ## [param declarations] as a bitmask of their indices, or -1 when it cannot stand for them:
