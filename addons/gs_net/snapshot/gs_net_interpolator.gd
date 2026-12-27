@@ -398,7 +398,7 @@ func sample(net_id: int, server_tick: float) -> Dictionary:
 			var span := newer_tick - older_tick
 			var alpha := 0.0 if span <= 0.0 else (render_tick - older_tick) / span
 			return _blend(
-				older["values"], newer["values"], clampf(alpha, 0.0, 1.0)
+				older["values"], newer["values"], clampf(alpha, 0.0, 1.0), track.angles
 			)
 
 	return (track.samples[track.samples.size() - 1]["values"] as Dictionary).duplicate()
@@ -502,7 +502,7 @@ func _continue(newest: Dictionary, previous: Dictionary, render_tick: float) -> 
 ## Blends two value sets.
 ##
 ## Only continuous types are blended; a bool, string or enum jumps at the midpoint (a blended weapon index is no weapon).
-func _blend(older: Dictionary, newer: Dictionary, alpha: float) -> Dictionary:
+func _blend(older: Dictionary, newer: Dictionary, alpha: float, angles: Dictionary) -> Dictionary:
 	var out := {}
 	var shared := 0
 
@@ -518,7 +518,8 @@ func _blend(older: Dictionary, newer: Dictionary, alpha: float) -> Dictionary:
 		# The common types inline: this runs per remote entity per frame.
 		var kind := typeof(from_value)
 		if kind == TYPE_FLOAT and typeof(to_value) == TYPE_FLOAT:
-			out[property] = lerpf(from_value, to_value, alpha)
+			# An angle starts a whole turn over when that makes it the short way round to `to_value`.
+			out[property] = lerpf(from_value + snappedf(to_value - from_value, 360.0) if angles.has(property) else from_value, to_value, alpha)
 		elif kind == TYPE_VECTOR3 and typeof(to_value) == TYPE_VECTOR3:
 			out[property] = (from_value as Vector3).lerp(to_value as Vector3, alpha)
 		else:
@@ -554,16 +555,18 @@ func _apply(identity: GSNetIdentity, server_tick: float, frame: int) -> void:
 			config.resume_ease_max, config.resume_ease_sec)
 		return
 
+	# The plan first: the blend has to know which floats are angles.
+	var track: GSNetInterpTrack = _tracks.get(identity.net_id)
+	var behaviours := identity.behaviours
+	if track != null and not track.plan_fits(behaviours):
+		track.build_plan(behaviours)
+
 	var values := sample(identity.net_id, server_tick)
 	if values.is_empty():
 		return
-	var track: GSNetInterpTrack = _tracks.get(identity.net_id)
 	values = _ease_resume(track, values, float(server_tick) - delay_ticks())
 
-	var behaviours := identity.behaviours
-	if not track.plan_fits(behaviours):
-		track.build_plan(behaviours)
-	elif frame >= 0 and track.drawn_frame == frame - 1 and not track.drawn.is_empty() and track.drawn == values:
+	if frame >= 0 and track.drawn_frame == frame - 1 and not track.drawn.is_empty() and track.drawn == values:
 		track.drawn_frame = frame
 		_settled += 1
 		return

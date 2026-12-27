@@ -3,7 +3,6 @@ extends "netcode_clock_jitter.gd"
 ## Sections of netcode_demo.gd: the client snapshot batches, each against the script path.
 
 ## Checks a section left out because the native library is not loaded; the demo counts them so the total still adds up.
-var _skipped_checks := 0
 
 
 func _test_snapshot_batches() -> void:

@@ -108,6 +108,17 @@ class EngineErrors extends Logger:
 
 ## A behaviour that records what the interpolator told it: the hook a game copies state from,
 ## which a snapshot-only hook would leave moving at the snapshot rate.
+class Angled extends GSNetBehaviour:
+	var yaw: float = 0.0
+	var pitch: float = 0.0
+	var speed: float = 0.0
+
+	func _register_net_vars() -> void:
+		replicate(&"yaw", GSNetVar.Type.ANGLE).interpolated()
+		replicate(&"pitch", GSNetVar.Type.ANGLE).interpolated()
+		replicate(&"speed", GSNetVar.Type.FLOAT).interpolated()
+
+
 class Interpolated extends GSNetBehaviour:
 	var position: Vector3 = Vector3.ZERO
 	var health: int = 100
@@ -467,6 +478,7 @@ class VitalMessage extends GSNetMessage:
 
 
 
+var _skipped_checks := 0
 var _passed := 0
 var _failed := 0
 

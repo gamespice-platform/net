@@ -27,6 +27,10 @@ var ahead_from: Array[Dictionary] = []
 var drawn: Dictionary = {}
 var drawn_frame: int = -1
 
+## Properties declared [constant GSNetVar.Type.ANGLE] (a set), read by [method build_plan].
+var angles := {}
+
+
 func _init(p_net_id: int) -> void:
 	net_id = p_net_id
 
@@ -105,6 +109,8 @@ func value_at(property: StringName, render_tick: float, cut: float = 0.0) -> Var
 		if a == null or b == null:
 			return b if b != null else a
 		var alpha := 0.0 if newer_tick <= older_tick else (render_tick - older_tick) / (newer_tick - older_tick)
+		if angles.has(property) and a is float and b is float:
+			a += snappedf(b - a, 360.0)
 		if (a is Vector3 and b is Vector3) or (a is Vector2 and b is Vector2) or (a is float and b is float):
 			return lerp(a, b, alpha)
 		return a if alpha < 0.5 else b
@@ -133,6 +139,8 @@ func value_between(property: StringName, older_tick: int, newer_tick: int, rende
 	if a == null or b == null:
 		return b if b != null else a
 	var alpha := 0.0 if newer_tick <= older_tick else clampf((render_tick - float(older_tick)) / float(newer_tick - older_tick), 0.0, 1.0)
+	if angles.has(property) and a is float and b is float:
+		a += snappedf(b - a, 360.0)
 	if (a is Vector3 and b is Vector3) or (a is Vector2 and b is Vector2) or (a is float and b is float):
 		return lerp(a, b, alpha)
 	return a if alpha < 0.5 else b
@@ -169,12 +177,17 @@ func build_plan(behaviours: Array[GSNetBehaviour]) -> void:
 	plan_behaviours = behaviours.duplicate()
 	plan_sizes.resize(behaviours.size())
 	plan_props = []
+	angles = {}
+	# A draw made before the angles were known must not be taken for settled.
+	drawn = {}
 	for b in range(behaviours.size()):
 		plan_sizes[b] = behaviours[b].net_vars.size()
 		var props: Array[StringName] = []
 		for declaration in behaviours[b].net_vars:
 			if declaration.interpolate:
 				props.append(declaration.property)
+				if declaration.type == GSNetVar.Type.ANGLE:
+					angles[declaration.property] = true
 		plan_props.append(props)
 
 
