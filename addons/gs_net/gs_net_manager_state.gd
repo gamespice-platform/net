@@ -149,8 +149,8 @@ var _pending_reconcile: Dictionary[int, Array] = {}
 ## makes none.
 var _reconcile_spare: Dictionary[int, Array] = {}
 
-## The default for a [member _pending_reconcile] lookup that finds nothing: shared and read-only.
-const _NO_PENDING: Array = []
+## gs-sim's loops over the peers' inputs, the entities and the waiting reconciles. A game's hooks run from inside them.
+var _roster: Object = ClassDB.instantiate(&"GSSimNetServerTick")
 
 ## Reconciliations a flush saved by keeping only the newest snapshot's, for [method describe].
 var _reconciles_coalesced: int = 0

@@ -325,23 +325,7 @@ func server_tick(tick: int) -> void:
 	var table := registry._changes
 
 	var input_started := Time.get_ticks_usec()
-	for peer_id in _peers:
-		var buffer: GSNetInput.Buffer = _input_buffers[peer_id]
-		var input := buffer.take(tick)
-
-		if input == null:
-			# The consumer repeats the last input, so a lost packet keeps the player moving;
-			# past the hold it is given that input neutralised, so a blackout does not.
-			buffer.note_starved()
-			var starved: int = _starved_ticks.get(peer_id, 0) + 1
-			_starved_ticks[peer_id] = starved
-			if starved > _hold_ticks(config.starved_input_hold_sec) and _last_inputs.has(peer_id):
-				_apply_input(peer_id, (_last_inputs[peer_id] as GSNetInput).neutralised(tick), tick)
-			continue
-
-		_starved_ticks[peer_id] = 0
-		_last_inputs[peer_id] = input
-		_apply_input(peer_id, input, tick)
+	_roster.take_inputs(self, tick, _hold_ticks(config.starved_input_hold_sec))
 
 	var step := clock.tick_duration()
 	var started := Time.get_ticks_usec()
@@ -351,23 +335,10 @@ func server_tick(tick: int) -> void:
 	# The list was taken before anything ran and a behaviour can change the world: a round
 	# re-laying its map unregisters entities that this walk would then simulate and send
 	# after clients were told they were gone (history.md 30).
-	var changed := false
-	for identity in simulating:
-		if registry._changes != table and registry.get_identity(identity.net_id) != identity:
-			changed = true
-			continue
-		if not (identity.can_simulate() if identity.asks_simulate else identity.simulates):
-			continue
-		for behaviour in identity.simulate_behaviours:
-			behaviour._net_simulate(tick, step)
+	_roster.simulate(registry, simulating, table, tick, step)
 
 	var check_started := Time.get_ticks_usec()
-	for identity in identities:
-		if changed or registry._changes == table:
-			break
-		changed = registry.get_identity(identity.net_id) != identity
-	if changed:
-		identities = _still_registered(identities)
+	identities = _roster.still_registered(registry, identities, table)
 
 	var period := config.ticks_per_snapshot()
 	var simulated := Time.get_ticks_usec()
@@ -403,36 +374,6 @@ func _charge(section: StringName, usec: int) -> void:
 		&"net.history":
 			_perf_server_history_usec += usec
 	GSFrameCost.add_usec(section, usec)
-
-
-## Those of [param identities] still registered as themselves. An entity registered during
-## the tick is not added: it is in the next tick's list, as it always was.
-func _still_registered(identities: Array[GSNetIdentity]) -> Array[GSNetIdentity]:
-	var out: Array[GSNetIdentity] = []
-	for identity in identities:
-		if registry.get_identity(identity.net_id) == identity:
-			out.append(identity)
-	return out
-
-
-## [method _apply_input]'s list of the peer's entities, cleared and refilled per input.
-var _input_owned: Array[GSNetIdentity] = []
-
-
-## Hands an input to the entities a peer owns.
-##
-## Sanitised first, on the server, because everything in it came from a client.
-func _apply_input(peer_id: int, input: GSNetInput, tick: int) -> void:
-	input.sanitise(config.tick_rate)
-
-	# Filled before any is handed the input, as [method GSNetRegistry.owned_by] was: an
-	# entity the input registers is not handed it this tick.
-	_input_owned.clear()
-	registry._owned_into(peer_id, _input_owned)
-	for identity in _input_owned:
-		for behaviour in identity.behaviours:
-			behaviour._net_apply_input(input, tick)
-	_input_owned.clear()
 
 
 ## One client tick: sample input, predict, interpolate.
@@ -569,13 +510,7 @@ func flush_reconcile() -> void:
 	var started := Time.get_ticks_usec()
 	var waiting := _pending_reconcile
 	_pending_reconcile = _reconcile_spare
-	for net_id: int in waiting:
-		var entry: Array = waiting[net_id]
-		var identity: GSNetIdentity = entry[0]
-		# Unregistered (or freed) since the snapshot: nothing left to correct.
-		if not is_instance_valid(identity) or registry.get_identity(net_id) != identity:
-			continue
-		_reconcile(identity, int(entry[1]), entry[2])
+	_roster.flush_reconciles(self, waiting)
 	waiting.clear()
 	_reconcile_spare = waiting
 	_note_flush_cost(Time.get_ticks_usec() - started)

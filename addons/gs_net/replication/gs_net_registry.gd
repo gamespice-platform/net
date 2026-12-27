@@ -9,8 +9,6 @@ const CHANNEL := "net.registry"
 ## Ids fit this many bits on the wire.
 const ID_BITS := 24
 const MAX_ID := (1 << ID_BITS) - 1
-## The default for an [member _by_owner] lookup that only iterates: shared and read-only.
-const _NO_IDS := []
 
 ## Emitted when an entity joins the table, on every peer.
 signal registered(identity: GSNetIdentity)
@@ -28,6 +26,9 @@ var _all_dirty := true
 
 ## Rises whenever [member _by_id] changes, so a walk can tell in one read that nothing left the table under it.
 var _changes := 0
+
+## gs-sim's walk over a list for freed members.
+static var _roster: Object = ClassDB.instantiate(&"GSSimNetServerTick")
 
 const _Statics := preload("gs_net_behaviour_statics.gd")
 ## [method predicted]'s list, and the [member _changes] and predicted version it was built at.
@@ -254,14 +255,7 @@ func has(net_id: int) -> bool:
 ## changes: read it, do not change it.
 func all() -> Array[GSNetIdentity]:
 	if not _all_dirty:
-		var whole := true
-		for i in _all.size():
-			# Untyped, as below: a freed member must not fail the read itself.
-			var held: Variant = _all[i]
-			if not is_instance_valid(held):
-				whole = false
-				break
-		if whole:
+		if _roster.all_live(_all):
 			return _all
 	var out: Array[GSNetIdentity] = []
 	var stale: Array[int] = []
@@ -299,18 +293,11 @@ func ids() -> PackedInt64Array:
 ## Entities owned by a peer.
 func owned_by(peer_id: int) -> Array[GSNetIdentity]:
 	var out: Array[GSNetIdentity] = []
-	_owned_into(peer_id, out)
-	return out
-
-
-## [method owned_by], appended to [param out]: for a caller that clears and refills one
-## list every tick rather than taking a new one. A copy all the same, so the caller may
-## register or unregister entities while walking it.
-func _owned_into(peer_id: int, out: Array[GSNetIdentity]) -> void:
-	for net_id in _by_owner.get(peer_id, _NO_IDS):
+	for net_id in _by_owner.get(peer_id, []):
 		var identity := get_identity(net_id)
 		if identity != null:
 			out.append(identity)
+	return out
 
 
 ## Entities carrying an interest tag.
@@ -326,13 +313,7 @@ func with_tag(tag: String) -> Array[GSNetIdentity]:
 ## read it, do not change it.
 func predicted() -> Array[GSNetIdentity]:
 	if not _all_dirty and _predicted_at == _changes and _predicted_version == _Statics.predicted_version:
-		var whole := true
-		for i in _predicted.size():
-			var held: Variant = _predicted[i]
-			if not is_instance_valid(held):
-				whole = false
-				break
-		if whole:
+		if _roster.all_live(_predicted):
 			return _predicted
 	var out: Array[GSNetIdentity] = []
 	for identity in all():

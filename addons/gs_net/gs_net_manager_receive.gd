@@ -90,7 +90,7 @@ func _apply_snapshot_entities(reader: GSNetReader, count: int, tick: int) -> GSR
 		if not reader.exhausted:
 			left = batch.apply(interpolator, reader, left, tick)
 			if batch.predicted_waiting:
-				_queue_predicted(batch, tick)
+				_roster.queue_reconciles(self, batch.take_predicted(), tick)
 			if left == 0:
 				break
 		left -= 1
@@ -217,39 +217,13 @@ func _apply_entity(
 
 	if identity.predicted:
 		if config.reconcile_once_per_frame:
-			_queue_reconcile(identity, tick, values)
+			_roster.queue_reconcile(self, identity, tick, values)
 		else:
-			_reconcile(identity, tick, values)
+			_roster.reconcile(self, identity, tick, values)
 	elif not values.is_empty():
 		interpolator.push(identity.net_id, tick, values)
 
 	return GSResult.success(tick)
-
-
-## Leaves [param identity]'s reconcile against [param values] at [param tick] for [method flush_reconcile]. The newest tick wins: `values` is the
-## server's whole state (absent filled from what came before), so an older snapshot's has nothing the newer one lacks.
-func _queue_reconcile(identity: GSNetIdentity, tick: int, values: Dictionary) -> void:  # perf-lint: allow untyped_array the state dictionary every reconcile takes
-	var waiting: Array = _pending_reconcile.get(identity.net_id, _NO_PENDING)  # perf-lint: allow untyped_array the queue entry [method flush_reconcile] reads
-	if waiting.is_empty():
-		_pending_reconcile[identity.net_id] = [identity, tick, values, false]  # perf-lint: allow alloc once per entity per flush, the flush consumes it
-		return
-	if int(waiting[1]) > tick:
-		return
-	_reconciles_coalesced += 1
-	# Only this queue holds the entry: refilled in place for the newer tick.
-	waiting[0] = identity
-	waiting[1] = tick
-	waiting[2] = values
-	waiting[3] = false
-
-
-## Queues the predicted entities [param batch] just applied, as [method _apply_entity] does one.
-func _queue_predicted(batch: GSNetSnapshotBatch, tick: int) -> void:
-	var rows := batch.take_predicted()
-	for i in range(0, rows.size() - 1, 2):
-		var identity := registry.get_identity(int(rows[i]))
-		if identity != null:
-			_queue_reconcile(identity, tick, rows[i + 1])
 
 
 ## The unchanged list in a snapshot part's tail (see [method _write_unchanged_tail]): every id in it applied as an entity with an empty body, read and applied by [method GSNetSnapshotBatch.apply_tail]. An id this client does not hold is skipped; there is nothing to step over. Leaves the reader at the part trailer.
@@ -259,7 +233,7 @@ func _apply_unchanged_tail(reader: GSNetReader, tick: int) -> GSResult:
 	if out.is_empty():
 		return GSResult.fail(GSError.CODE_PARSE, "Bad unchanged-entity list.")
 	if batch.predicted_waiting:
-		_queue_predicted(batch, tick)
+		_roster.queue_reconciles(self, batch.take_predicted(), tick)
 	# What the batch does not hold: an entity whose script reads its own state.
 	for i in range(3, out.size()):
 		var identity := registry.get_identity(out[i])
@@ -285,16 +259,7 @@ func _replays_held() -> bool:
 ## server's older state, so each is handed the prediction back, as a skipped replay does.
 func _hold_reconciles() -> void:
 	_flushes_held += 1
-	for net_id: int in _pending_reconcile:
-		var entry: Array = _pending_reconcile[net_id]  # perf-lint: allow untyped_array the queue entry [method flush_reconcile] reads
-		if entry[3]:
-			continue
-		entry[3] = true
-		var identity: GSNetIdentity = registry.get_identity(net_id)
-		if identity == null or identity != entry[0]:
-			continue
-		for behaviour in identity.behaviours:
-			behaviour._net_state_applied(int(entry[1]))
+	_roster.hold_reconciles(self)
 
 
 ## Sets when the next flush may run from what this one cost.
@@ -304,15 +269,3 @@ func _note_flush_cost(spent_usec: int) -> void:
 		return
 	var wait := int(float(spent_usec) * (1.0 - share) / share)
 	_replay_due_usec = Time.get_ticks_usec() + mini(wait, REPLAY_HOLD_MAX_USEC)
-
-
-func _reconcile(identity: GSNetIdentity, tick: int, values: Dictionary) -> void:
-	var started := Time.get_ticks_usec()
-	predictor.reconcile(
-		identity, tick, values, _local_inputs, clock.tick,
-		clock.tick_duration()
-	)
-	_local_inputs.acknowledge(tick)
-	_perf_reconcile_usec += Time.get_ticks_usec() - started
-	_perf_reconciles += 1
-	_perf_replayed_ticks += predictor._last_replay_ticks

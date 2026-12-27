@@ -88,7 +88,7 @@ func apply_tail(interpolator: GSNetInterpolator, reader: GSNetReader, tick: int,
 	return out
 
 
-## The predicted entities applied since the last call: [code][net id, the server's values by property, ...][/code], for [method GSNetManager._queue_reconcile].
+## The predicted entities applied since the last call: [code][net id, the server's values by property, ...][/code], for gs-sim's [code]queue_reconciles[/code].
 func take_predicted() -> Array:
 	predicted_waiting = false
 	return _native.take_predicted()

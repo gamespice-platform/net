@@ -251,67 +251,31 @@ class Buffer extends RefCounted:
 	## gs-sim's predictor, told of every change to the inputs while it replays from them ([GSNetPredictor]); null otherwise.
 	var mirror: Object = null
 
+	## gs-sim's queue over this buffer's own members: the order, the late and the double, the arrival lead.
+	static var _queue: Object = ClassDB.instantiate(&"GSSimNetServerTick")
+
 	func _init(p_capacity: int = 120) -> void:
 		capacity = p_capacity
 
 	## Adds an input, keeping the buffer ordered and bounded. A server reading a packet of
 	## resent inputs calls [method push_batch], which measures the arrival lead on its newest only.
 	func push(input: GSNetInput) -> GSResult:
-		return _push(input, true)
+		return _said(_queue.offer(self, input), input)
 
 	## Adds one packet's inputs, oldest first as [method GSNetInput.read_batch] returns them.
 	## Copies of ticks already simulated are skipped, not counted late; the packet's own (newest)
 	## input is always pushed, and is the only one the arrival lead is measured on.
 	func push_batch(inputs: Array) -> GSResult:
-		var pushed := GSResult.success(false)
-		var last := inputs.size() - 1
-		for i in inputs.size():
-			var input := inputs[i] as GSNetInput
-			if input == null or (i != last and input.tick <= _last_consumed_tick):
-				continue
-			pushed = _push(input, i == last)
-		return pushed
+		return _said(_queue.offer_batch(self, inputs), null if inputs.is_empty() else inputs[-1])
 
-	func _push(input: GSNetInput, measure: bool) -> GSResult:
-		# Measured only for an input newer than any before it, and by push_batch only on a packet's
-		# newest: that one came as late as the packet did. An older one seen first here was in a
-		# lost packet, and its lateness is the loss, not a lead the link needs.
-		if input.tick > _newest_tick:
-			_newest_tick = input.tick
-			if measure and _last_consumed_tick >= 0:
-				var lead := input.tick - (_last_consumed_tick + 1)
-				if lead < _lead_min:
-					_lead_min = lead
-					_lead_input_tick = input.tick
-
-		if input.tick <= _last_consumed_tick:
-			# The tick it applies to is already simulated. Applying it now would
-			# rewrite history the server has already sent to everyone.
-			late_count += 1
+	func _said(code: int, input: GSNetInput) -> GSResult:
+		if code == 0:
 			return GSResult.fail(
 				GSError.CODE_STATE,
 				"Input arrived too late.",
 				"tick %d, already at %d" % [input.tick, _last_consumed_tick]
 			)
-
-		var index := _inputs.size()
-		while index > 0 and _inputs[index - 1].tick > input.tick:
-			index -= 1
-
-		if index > 0 and _inputs[index - 1].tick == input.tick:
-			# Clients resend recent inputs so a dropped packet does not cost a tick;
-			# duplicates are expected and cheap to ignore.
-			duplicate_count += 1
-			return GSResult.success(false)
-
-		_inputs.insert(index, input)
-
-		while _inputs.size() > capacity:
-			_inputs.pop_front()
-		if mirror != null:
-			mirror.push_input(input.tick, input, capacity)
-
-		return GSResult.success(true)
+		return GSResult.success(code == 2)
 
 	## The newest tick handed to the simulation, or -1. A server reading a batch of
 	## resent inputs skips the copies at or before it rather than counting each as late.
@@ -321,64 +285,38 @@ class Buffer extends RefCounted:
 	## Up to [param count] inputs at or before [param upto_tick], oldest first: what a
 	## client resends with every packet. See [method GSNetInput.write_batch].
 	func recent(count: int, upto_tick: int) -> Array[GSNetInput]:
-		var out: Array[GSNetInput] = []
-		var i := _inputs.size() - 1
-		while i >= 0 and out.size() < count:
-			if _inputs[i].tick <= upto_tick:
-				out.push_front(_inputs[i])
-			i -= 1
-		return out
+		var end: int = _queue.first_from(_inputs, upto_tick + 1)
+		return _inputs.slice(maxi(0, end - maxi(0, count)), end)
 
 	## Takes the input for a tick, or null.
 	func take(tick: int) -> GSNetInput:
-		for i in range(_inputs.size()):
-			if _inputs[i].tick == tick:
-				var input := _inputs[i]
-				_inputs.remove_at(i)
-				if mirror != null:
-					mirror.take_input(tick)
-				_last_consumed_tick = maxi(_last_consumed_tick, tick)
-				return input
-			if _inputs[i].tick > tick:
-				break
-
-		_last_consumed_tick = maxi(_last_consumed_tick, tick)
-		return null
+		return _queue.take(self, tick)
 
 	## The input for a tick without removing it. For client-side replay.
 	func peek(tick: int) -> GSNetInput:
-		for input in _inputs:
-			if input.tick == tick:
-				return input
-		return null
+		var at: int = _queue.first_from(_inputs, tick)
+		return _inputs[at] if at < _inputs.size() and _inputs[at].tick == tick else null
 
 	## The newest input for a tick before [param tick], or null when there is none.
 	func latest_before(tick: int) -> GSNetInput:
-		var out: GSNetInput = null
-		if _acknowledged != null and _acknowledged.tick < tick:
-			out = _acknowledged
-		for input in _inputs:
-			if input.tick >= tick:
-				break
-			out = input
-		return out
+		var at: int = _queue.first_from(_inputs, tick)
+		if at > 0:
+			return _inputs[at - 1]
+		return _acknowledged if _acknowledged != null and _acknowledged.tick < tick else null
 
 	## Inputs from [param from_tick] onward, in order. The replay set.
 	func since(from_tick: int) -> Array[GSNetInput]:
-		var out: Array[GSNetInput] = []
-		for input in _inputs:
-			if input.tick >= from_tick:
-				out.append(input)
-		return out
+		return _inputs.slice(_queue.first_from(_inputs, from_tick))
 
 	## Drops inputs the server has confirmed. Client-side. Anything at or before the acknowledged tick has
 	## been applied authoritatively and will never be replayed again.
 	func acknowledge(tick: int) -> int:
-		var removed := 0
-		while not _inputs.is_empty() and _inputs[0].tick <= tick:
-			_acknowledged = _inputs.pop_front()
-			removed += 1
-		if mirror != null and removed > 0:
+		var removed: int = _queue.first_from(_inputs, tick + 1)
+		if removed == 0:
+			return 0
+		_acknowledged = _inputs[removed - 1]
+		_inputs.assign(_inputs.slice(removed))
+		if mirror != null:
 			mirror.acknowledge_inputs(tick)
 		return removed
 
@@ -423,11 +361,7 @@ class Buffer extends RefCounted:
 	## consistently zero means clients are running too close and their inputs arrive late; consistently
 	## large means they are too far ahead and paying unnecessary input latency.
 	func depth(current_tick: int) -> int:
-		var count := 0
-		for input in _inputs:
-			if input.tick >= current_tick:
-				count += 1
-		return count
+		return _inputs.size() - int(_queue.first_from(_inputs, current_tick))
 
 	func describe() -> Dictionary:
 		return {
