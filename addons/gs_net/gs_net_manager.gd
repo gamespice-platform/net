@@ -536,7 +536,6 @@ func interpolate_frame(alpha: float = -1.0) -> void:
 	var now_usec := Time.get_ticks_usec()
 	var elapsed := 0.0 if _last_frame_usec == 0 else float(now_usec - _last_frame_usec) / 1e6
 	_last_frame_usec = now_usec
-	interpolator.advance(minf(elapsed, 0.25))
 
 	# The RECEIVE timeline, not the server's tick: the delay is counted back from the newest
 	# snapshot held. Alpha is -1 to 2 because it carries a slip (see GSNetClock.render_alpha)
@@ -544,7 +543,7 @@ func interpolate_frame(alpha: float = -1.0) -> void:
 	var server_tick_now := float(clock.received_tick()) + clampf(alpha, -1.0, 2.0) \
 		+ clock.receive_slip()
 
-	interpolator.apply_frame(registry.all(), server_tick_now)
+	interpolator.draw_frame(registry.all(), server_tick_now, minf(elapsed, 0.25))
 
 
 ## Applies a snapshot payload. Client side.

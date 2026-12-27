@@ -87,14 +87,10 @@ static var native_submit_batch := true
 ## Let the native snapshot batch do the movement-only [method GSNetBehaviour._net_state_applied] of a behaviour bound with [method GSNetSnapshotBatch.bind_state_mirror]; false runs every hook. Read on each snapshot.
 @export var state_mirrors: bool = true
 
-## Draw remote entities in gs-sim's native interpolator ([code]GSSimInterpolator[/code]) when gs-sim is loaded: same values, cheaper
-## per frame; [GSNetInterpolator]'s GDScript otherwise and always on the web. [code]GS_NET_SIM_INTERP=0[/code] or
-## [code]--net-sim-interp=false[/code] turns it off.
+## Unused: remote entities are always drawn by GameSpice Sim ([GSNetInterpolator]). Kept so saved configs load.
 @export var sim_interp: bool = true
 
-## With [member sim_interp], a remote entity's samples live only in the native interpolator (no [GSNetInterpTrack]): read
-## them with [GSNetInterpolator]'s track_samples, newest_tick and value_at. A game that reads [code]_tracks[/code] turns it
-## off; [member GSNetInterpolator.native_tracks_only] (cvar [code]net_interp_tracks_only 0[/code]) does so process-wide.
+## Unused, as [member sim_interp]: the samples live only in the library.
 @export var sim_interp_tracks_only: bool = true
 
 ## Leave a remote entity alone for a frame when its interpolated draw equals what was written the frame before and no

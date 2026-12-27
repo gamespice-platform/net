@@ -147,46 +147,35 @@ func _interpolation_notifies() -> void:
 func _interpolation_angles() -> void:
 	# An ANGLE turns the short way through 0/360: a lerp drew the figure facing backwards mid-turn.
 	# The drawn value may be a whole turn outside 0..360, the same direction.
-	var was_native := GSNetInterpolator.native_enabled
-	for native: bool in [false, true]:
-		GSNetInterpolator.native_enabled = native
-		var config := GSNetConfig.new()
-		config.adaptive_interpolation = false
-		config.interpolation_buffer = 2.0
-		var live := GSNetInterpolator.new(config)
-		if native and not live.is_native():
-			print("  angles: no gs-sim library, native half not run")
-			_skipped_checks += 4
-			continue
-		var turner := Angled.new()
-		turner.name = "Net"
-		var host := Node3D.new()
-		host.name = "Angled%s" % native
-		add_child(host)
-		host.add_child(turner)
-		var watched := GSNetIdentity.new()
-		watched.name = "Identity"
-		watched.owner_peer_id = 5
-		host.add_child(watched)
-		GSNetRegistry.new(false, 1).register(watched, 79, 0, config)
-		live.push(79, 100, {"yaw": 350.0, "pitch": 4.0, "speed": 350.0})
-		live.push(79, 110, {"yaw": 14.0, "pitch": 356.0, "speed": 10.0})
-		var tag := "native" if native else "script"
-		live.apply(watched, 110)
-		_check("%s: a yaw turns the short way up (%.2f)" % [tag, turner.yaw], absf(wrapf(turner.yaw - 359.6, -180.0, 180.0)) < 0.001)
-		_check("%s: and a pitch down (%.2f)" % [tag, turner.pitch], absf(wrapf(turner.pitch - 0.8, -180.0, 180.0)) < 0.001)
-		_check("%s: a float that is no angle stays linear (%.2f)" % [tag, turner.speed], absf(turner.speed - 214.0) < 0.001)
-		var at: float = live.value_at(79, &"yaw", 107.5)
-		var between: float = live.value_between(79, &"yaw", 100, 110, 107.5)
-		_check("%s: value_at and value_between too (%.2f, %.2f)" % [tag, at, between], absf(at - 8.0) < 0.001 and absf(between - 8.0) < 0.001)
-	GSNetInterpolator.native_enabled = was_native
+	var config := GSNetConfig.new()
+	config.adaptive_interpolation = false
+	config.interpolation_buffer = 2.0
+	var live := GSNetInterpolator.new(config)
+	var turner := Angled.new()
+	turner.name = "Net"
+	var host := Node3D.new()
+	host.name = "Angled"
+	add_child(host)
+	host.add_child(turner)
+	var watched := GSNetIdentity.new()
+	watched.name = "Identity"
+	watched.owner_peer_id = 5
+	host.add_child(watched)
+	GSNetRegistry.new(false, 1).register(watched, 79, 0, config)
+	live.push(79, 100, {"yaw": 350.0, "pitch": 4.0, "speed": 350.0})
+	live.push(79, 110, {"yaw": 14.0, "pitch": 356.0, "speed": 10.0})
+	live.apply(watched, 110)
+	_check("a yaw turns the short way up (%.2f)" % [turner.yaw], absf(wrapf(turner.yaw - 359.6, -180.0, 180.0)) < 0.001)
+	_check("and a pitch down (%.2f)" % [turner.pitch], absf(wrapf(turner.pitch - 0.8, -180.0, 180.0)) < 0.001)
+	_check("a float that is no angle stays linear (%.2f)" % [turner.speed], absf(turner.speed - 214.0) < 0.001)
+	var at: float = live.value_at(79, &"yaw", 107.5)
+	var between: float = live.value_between(79, &"yaw", 100, 110, 107.5)
+	_check("value_at and value_between too (%.2f, %.2f)" % [at, between], absf(at - 8.0) < 0.001 and absf(between - 8.0) < 0.001)
 
 
 func _interpolation_settled_skip() -> void:
 	# GSNetConfig.skip_settled_interp: a draw equal to last frame's is not written again, until a snapshot
 	# arrives or a frame is missed. Off, every frame writes, as before.
-	var was_native := GSNetInterpolator.native_enabled
-	GSNetInterpolator.native_enabled = false
 	for skip: bool in [false, true]:
 		var config := GSNetConfig.new()
 		config.adaptive_interpolation = false
@@ -226,7 +215,6 @@ func _interpolation_settled_skip() -> void:
 		live.apply(watched, 133.0)
 		_check("settled skip %s: apply always writes" % skip, watcher.position != Vector3(9, 9, 9))
 		host.queue_free()
-	GSNetInterpolator.native_enabled = was_native
 
 
 func _interpolation_value_at(interpolator: GSNetInterpolator) -> void:

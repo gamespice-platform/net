@@ -15,12 +15,11 @@ func _test_snapshot_batches() -> void:
 
 ## What one run of [method _unchanged_batch_parity] leaves behind: the interpolator's answer for each
 ## entity at a spread of ticks, and every entity's applied position.
-func _unchanged_batch_run(batch: bool, native: bool) -> Dictionary:
+func _unchanged_batch_run(batch: bool) -> Dictionary:
 	const ENTITIES := 12
 	var rig := _unchanged_rig(ENTITIES)
 	var fresh := rig.fresh
 	fresh.config.batch_unchanged = batch
-	fresh.config.sim_interp = native
 	# The adaptive buffer sizes from wall-clock arrival gaps (GSNetInterpolator.note_arrival): a
 	# hitch between two deliveries on a busy box moved one run's render tick, not its tracks.
 	fresh.config.adaptive_interpolation = false
@@ -53,32 +52,21 @@ func _unchanged_batch_run(batch: bool, native: bool) -> Dictionary:
 
 
 ## [b]Repeating an unchanged entity's newest sample is the same as pushing it again.[/b]
-## [member GSNetConfig.batch_unchanged] on and off, in the script interpolator and the native
-## one: the same samples, positions and hook ticks.
+## [member GSNetConfig.batch_unchanged] on and off: the same samples, positions and hook ticks.
 func _unchanged_batch_parity() -> void:
-	var reference := _unchanged_batch_run(false, false)
-	for native in [false, true]:
-		for batch in [false, true]:
-			if not native and not batch:
-				continue
-			var got := _unchanged_batch_run(batch, native)
-			var label := "%s interpolator, batch %s" % ["native" if native else "script", batch]
-			if native and not got["native"]:
-				_missing_native("native interpolator (%s)" % label, 1)
-				continue
-			_check("unchanged batch parity: %s draws what one push each draws" % label,
-				got["samples"] == reference["samples"] and got["applied"] == reference["applied"]
-					and got["last"] == reference["last"] and got["delay"] == reference["delay"])
+	var reference := _unchanged_batch_run(false)
+	var got := _unchanged_batch_run(true)
+	_check("unchanged batch parity: the batch draws what one push each draws",
+		got["samples"] == reference["samples"] and got["applied"] == reference["applied"]
+			and got["last"] == reference["last"] and got["delay"] == reference["delay"])
 
 
 ## What one run of [method _snapshot_batch_parity] leaves behind.
-func _snapshot_batch_run(batch: bool, native := true, tracks_only := true, teleport := 0.0) -> Dictionary:
+func _snapshot_batch_run(batch: bool, teleport := 0.0) -> Dictionary:
 	const ENTITIES := 12
 	var rig := _unchanged_rig(ENTITIES)
 	var fresh := rig.fresh
 	fresh.config.snapshot_batch = batch
-	fresh.config.sim_interp = native
-	fresh.config.sim_interp_tracks_only = tracks_only
 	fresh.config.teleport_distance = teleport
 	fresh.config.teleport_property = &"position"
 	# The adaptive buffer sizes from wall-clock arrival gaps (GSNetInterpolator.note_arrival): a
@@ -99,7 +87,7 @@ func _snapshot_batch_run(batch: bool, native := true, tracks_only := true, telep
 			rig.deliver(tick - 3)
 		tick += 3
 	var held: int = fresh.interpolator.snapshot_batch.size() if fresh.interpolator.snapshot_batch != null else 0
-	var out := {"delay": fresh.interpolator.delay_ticks(), "held": held, "native_only": fresh.interpolator._native_only, "samples": [], "applied": [], "last": [], "baseline": [], "newest": [], "reads": [], "track": []}
+	var out := {"delay": fresh.interpolator.delay_ticks(), "held": held, "samples": [], "applied": [], "last": [], "baseline": [], "newest": [], "reads": [], "track": []}
 	for i in ENTITIES:
 		var behaviour = rig.on_fresh[i]
 		var net_id: int = behaviour.identity.net_id
@@ -137,8 +125,8 @@ func _snapshot_batch_parity() -> void:
 	var reference := _snapshot_batch_run(false)
 	var got := _snapshot_batch_run(true)
 	if int(got["held"]) == 0 and not ClassDB.class_exists(GSNetSnapshotBatch.CLASS):
-		# 18 here, and the rig check of each of the two runs below that never start.
-		_missing_native("snapshot batch parity", 20)
+		# The checks below that never start.
+		_missing_native("snapshot batch parity", 9)
 		# It counts its own checks as skipped; returning before it left them unaccounted.
 		_teleport_cut_parity(got)
 		return
@@ -146,31 +134,21 @@ func _snapshot_batch_parity() -> void:
 		int(got["held"]) == 12 and int(reference["held"]) == 0)
 	for key in ["delay", "samples", "applied", "last", "baseline", "newest", "reads", "track"]:
 		_check("snapshot batch parity: %s match the script path" % key, got[key] == reference[key])
-	# The library holding the only tracks against the whole script path (no native interpolator)
-	# and against the native one mirrored by GDScript tracks.
-	var script_only := _snapshot_batch_run(false, false)
-	var mirrored := _snapshot_batch_run(true, true, false)
-	_check("native-only tracks: the batch run keeps no GDScript track", bool(got["native_only"]) and not bool(mirrored["native_only"]))
-	for key in ["delay", "samples", "applied", "last", "baseline", "newest", "reads", "track"]:
-		_check("native-only tracks: %s match the script interpolator and the mirrored one" % key,
-			got[key] == script_only[key] and got[key] == mirrored[key])
 	_teleport_cut_parity(got)
 
 
 ## [b]A respawn is cut whoever pushes the sample.[/b] The runs of [method _snapshot_batch_parity] again with [member GSNetConfig.teleport_distance] on:
-## the batch draws the tracks the script interpolator draws, which are not those of [param uncut].
+## the batch draws the tracks that one push each draws, which are not those of [param uncut].
 func _teleport_cut_parity(uncut: Dictionary) -> void:
 	if not ClassDB.class_has_method(GSNetInterpolator.NATIVE_CLASS, &"set_teleport_cut"):
-		# 3 here, and the rig check of each of the three runs below.
-		_missing_native("teleport cut in the snapshot batch", 6)
+		# 3 here, and the rig check of each of the two runs below.
+		_missing_native("teleport cut in the snapshot batch", 5)
 		return
-	var script_only := _snapshot_batch_run(false, false, true, 30.0)
-	var got := _snapshot_batch_run(true, true, true, 30.0)
-	var mirrored := _snapshot_batch_run(true, true, false, 30.0)
-	_check("teleport cut: a jump past the distance changes the tracks", script_only["track"] != uncut["track"])
+	var reference := _snapshot_batch_run(false, 30.0)
+	var got := _snapshot_batch_run(true, 30.0)
+	_check("teleport cut: a jump past the distance changes the tracks", reference["track"] != uncut["track"])
 	for key in ["samples", "track"]:
-		_check("teleport cut: %s of the batch match the script interpolator and the mirrored one" % key,
-			got[key] == script_only[key] and got[key] == mirrored[key])
+		_check("teleport cut: %s of the batch match one push each" % key, got[key] == reference[key])
 
 
 ## What one run of [method _hook_skip_parity] leaves behind: the client's state, the game's own copy of it, and how often the hook ran.
@@ -180,7 +158,6 @@ func _hook_skip_run(skip: bool, batch: bool, every: bool) -> Dictionary:
 	var fresh := rig.fresh
 	fresh.config.skip_unchanged_state_applied = skip
 	fresh.config.snapshot_batch = batch
-	fresh.config.sim_interp = batch
 	fresh.config.adaptive_interpolation = false
 	fresh.interpolator = GSNetInterpolator.new(fresh.config)
 	for behaviour in rig.on_fresh:
