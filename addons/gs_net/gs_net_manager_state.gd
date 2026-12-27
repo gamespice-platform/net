@@ -181,14 +181,10 @@ var _perf_server_send_usec: int = 0
 var _perf_server_input_usec: int = 0
 var _perf_server_check_usec: int = 0
 var _perf_server_history_usec: int = 0
-## Where a snapshot's time goes, running wall-clock totals in microseconds: freeze and interest prepare, the shared property reads, per-peer relevance and ranking, per-peer build and send, thaw. See [method GSNetManager.perf_counters].
+## Where a snapshot's time goes, running wall-clock totals in microseconds: freeze and interest prepare, handing the entities to the core, thaw. See [method GSNetManager.perf_counters].
 var _ph_prepare_usec: int = 0
-var _ph_reads_usec: int = 0
-var _ph_interest_usec: int = 0
-var _ph_build_usec: int = 0
 var _ph_thaw_usec: int = 0
 var _ph_snapshots: int = 0
-## Native path: handing the entities to the core (it reads every property here).
 var _ph_begin_usec: int = 0
 
 ## peer_id -> newest snapshot tick they have acknowledged, on the server.
@@ -201,7 +197,7 @@ var _acked_rings: Dictionary = {}
 
 ## peer_id -> whether that peer has ever acknowledged anything. Acknowledgements are optional (the
 ## host owns the client-to-server path), so until one arrives an unconfirmed snapshot is assumed
-## delivered once it ages out of the window. See [GSNetBehaviour.PeerView].
+## delivered once it ages out of the window. The core reads it.
 var _ack_wired: Dictionary = {}
 
 ## peer_id -> the newest snapshot tick when the peer was added. Server side.
@@ -255,45 +251,18 @@ var input_leads_sent: int = 0
 ## a moment, and a warning per snapshot would be twenty a second.
 var _warned_oversize: bool = false
 
-## Whether the one warning about a snapshot that filled every part has been logged.
-var _warned_parts: bool = false
-
 ## Connected peers, on the server.
 var _peers: Array[int] = []
 
-## Why the last snapshot was built on this thread when [member GSNetConfig.snapshot_workers]
-## asked for workers ("" when it was not), for the one log line per change and for
-## [method describe_lines].
-var _snapshot_threads_reason: String = "off"
-var _snapshot_threads_note: String = ""
-
-## The native snapshot core ([GSNetNative]) while [member GSNetConfig.native] is on and it
-## loaded; [member _native_note] is what happened, for [method describe_lines].
+## The snapshot core, and where it came from for [method describe_lines].
 var _native: Object = null
 var _native_note: String = ""
-var _native_tried: bool = false
-var _interest_fallback_logged: bool = false
 
-## Snapshots built on workers, and the last one's peers, tasks and fork-to-join time.
-var _snapshot_pooled: int = 0
-var _snapshot_pooled_peers: int = 0
-var _snapshot_pooled_workers: int = 0
-var _snapshot_join_usec: int = 0
-## Running totals over the pooled snapshots, split where the time goes: the main thread's
-## freeze and property reads before the fork, the fork to join, and the apply after it. The
-## fork-to-join part is the only one more workers shorten.
-var _snapshot_prep_usec_total: int = 0
+## Running totals of a snapshot's wall time: per-peer interest and loads, the submit, the build and the sends.
 var _snapshot_join_usec_total: int = 0
 var _snapshot_apply_usec_total: int = 0
-## Native path only: interest and ranking for every peer (workers included), then handing the
-## lists to the core. Both sit between prep and join, and were the unmeasured half of a snapshot.
 var _snapshot_interest_usec_total: int = 0
 var _snapshot_submit_usec_total: int = 0
-## Suites only: a pooled build treats its peer as never having acknowledged anything, so the
-## threads-on run must come out different from the threads-off one. What proves the byte
-## comparison is armed, and that it compares the pooled path at all.
-var _test_skew_pooled: bool = false
-
 var _running: bool = false
 var _ticks_since_snapshot: int = 0
 var _reassembler := GSNetPacket.Reassembler.new()
@@ -302,11 +271,6 @@ var _message_limiter: GSRateLimiter = null
 
 ## When [method interpolate_frame] last ran, for the interpolation buffer's rate limit.
 var _last_frame_usec: int = 0
-
-## Observers frozen by [method _freeze_job] because they were registered after the tick's
-## identity list was read; thawed with the rest.
-var _late_frozen: Array[GSNetIdentity] = []
-
 
 func _observer_for(peer_id: int) -> GSNetIdentity:
 	var owned := registry.owned_by(peer_id)
@@ -320,7 +284,7 @@ func _delayed_send(peer_id: int, payload: PackedByteArray, delivery: GSNetMessag
 
 
 ## The ticks [param peer_id] has acknowledged lately: tick t sits at [code]t % size()[/code], an empty slot is -1, an empty
-## array means none recorded. Server side. [method GSNetBehaviour.sync_peer_acks] reads it so a send is promoted when its
+## array means none recorded. Server side. The snapshot core reads it so a send is promoted when its
 ## own snapshot was acked, not only when it is the newest ack: a view is synced only when its entity is collected.
 func acked_ring(peer_id: int) -> PackedInt64Array:
 	var ring: Variant = _acked_rings.get(peer_id)

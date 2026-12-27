@@ -399,9 +399,6 @@ func _interest_nan(context: Dictionary) -> void:
 	var order := budget.accumulate(1, two, scores)
 	_check("a NaN score adds nothing to the budget", order[0] == all[2]
 		and float(budget.for_peer(1).accumulators[0]) == 0.0)
-	var _threaded := budget.accumulate_record(budget.for_peer(2), two, scores)
-	_check("a NaN score adds nothing to the budget on a worker",
-		float(budget.for_peer(2).accumulators[0]) == 0.0)
 
 	for made in all:
 		made.get_parent().queue_free()

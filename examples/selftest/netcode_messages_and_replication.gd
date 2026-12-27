@@ -3,7 +3,6 @@ extends "netcode_tests.gd"
 ## Sections of netcode_demo.gd.
 
 
-
 func _messages_round_trip(registry: GSNetMessageRegistry) -> void:
 	# Round trip.
 	var message := ChatMessage.new()
@@ -338,7 +337,6 @@ func _test_mismatched_schemas() -> void:
 	_mismatched_manager()
 
 
-
 func _clock_snap_threshold() -> void:
 	# [b]The threshold is a DURATION, not a tick count.[/b] 60 ticks is one second at 60 Hz but
 	# 0.47 s at 128, so a 128-tick server snapped on any half-second hitch (a map change, a
@@ -460,11 +458,11 @@ func _replication_wire_round_trip(config: GSNetConfig, second: GSNetIdentity, mo
 	movement.health = 55
 	movement.grounded = false
 
-	var state := GSNetWriter.new()
-	movement.write_state(state, movement.collect_dirty(7, true), 7)
+	var encoded: Array = movement._sim_codec.call(&"encode_state", movement, movement.net_vars, 0)
+	var state: PackedByteArray = encoded[0]
 
 	var applied := (receiver.behaviours[0] as Movement).read_state(
-		state.to_reader(), 0
+		GSNetReader.new(state), 0
 	)
 	_check("state applied", applied.ok)
 
@@ -482,7 +480,6 @@ func _replication_wire_round_trip(config: GSNetConfig, second: GSNetIdentity, mo
 	_check("owner sees owner-only", secret.visible_to(7, 7))
 	_check("observer does not", not secret.visible_to(9, 7))
 	secret.audience = GSNetVar.Audience.EVERYONE
-
 
 
 func _test_replication() -> void:
@@ -514,35 +511,7 @@ func _test_replication() -> void:
 	_check("ids are not reused", second.net_id != first_id)
 	_check("despawn is remembered", registry.was_recently_removed(first_id))
 
-	# Dirty tracking.
 	var movement := second.behaviours[0] as Movement
-	var dirty := movement.collect_dirty(7, false)
-	_check("everything dirty initially", dirty.size() == 4)
-
-	var w := GSNetWriter.new()
-	movement.write_state(w, dirty, 7)
-	_check("nothing dirty after sending", movement.collect_dirty(7, false).is_empty())
-
-	movement.position = Vector3(5, 0, 5)
-	_check("change marks dirty", movement.collect_dirty(7, false).size() == 1)
-
-	# Epsilon suppresses noise below the threshold.
-	movement.velocity += Vector3(0.001, 0, 0)
-	var after_noise := movement.collect_dirty(7, false)
-	var velocity_dirty := false
-	for declaration in after_noise:
-		if declaration.property == &"velocity":
-			velocity_dirty = true
-	_check("epsilon suppresses noise", not velocity_dirty)
-
-	movement.velocity += Vector3(1.0, 0, 0)
-	var after_real := movement.collect_dirty(7, false)
-	velocity_dirty = false
-	for declaration in after_real:
-		if declaration.property == &"velocity":
-			velocity_dirty = true
-	_check("real change passes epsilon", velocity_dirty)
-
 	_replication_wire_round_trip(config, second, movement)
 
 	await get_tree().process_frame
@@ -784,5 +753,3 @@ func _test_interest() -> void:
 	for identity in tagged:
 		tagged_ids[identity.net_id] = true
 	_check("custom strategy filters by tag", tagged_ids.has(4) and not tagged_ids.has(2))
-
-

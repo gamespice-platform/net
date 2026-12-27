@@ -7,35 +7,18 @@ func _test_snapshot_threads() -> void:
 	print("")
 	print("[snapshot threads]")
 
-	# The same scripted ten-peer game on this thread, on four workers, and on two with
-	# GSParallel.verify on: every payload, PeerView and budget accumulator must come out byte
-	# for byte the same. The scenario reaches every per-peer record a build writes.
-	var was_verify := GSParallel.verify
-	var runs_before := GSParallel.verify_runs
-
-	GSParallel.verify = false
-	var off: Dictionary = _threads_scenario("ThreadsOff", 0, false)
-	var on: Dictionary = _threads_scenario("ThreadsOn", 4, false)
-	GSParallel.verify = true
-	var verified: Dictionary = _threads_scenario("ThreadsVerify", 2, false)
-	var runs_after := GSParallel.verify_runs
-	GSParallel.verify = false
-	var broken: Dictionary = _threads_scenario("ThreadsBroken", 4, true)
+	# The same scripted ten-peer game on this thread and on four workers: every payload, view and budget
+	# must come out byte for byte the same. The scenario reaches every per-peer record a build writes.
+	var off: Dictionary = _threads_scenario("ThreadsOff", 0)
+	var on: Dictionary = _threads_scenario("ThreadsOn", 4)
 	# The paths the first scenario leaves out (evaluation interval 0, no linger, no stagger,
 	# nothing rate-limited, no strings): serial against pooled again for each.
 	var extra := {}
 	for variant: String in ["cache", "grid", "thin"]:
-		GSParallel.verify = false
-		var serial: Dictionary = _threads_scenario("Extra" + variant + "Off", 0, false, variant)
-		var pooled: Dictionary = _threads_scenario("Extra" + variant + "On", 3, false, variant)
-		GSParallel.verify = true
-		var checked: Dictionary = _threads_scenario("Extra" + variant + "Verify", 2, false, variant)
-		GSParallel.verify = false
-		extra[variant] = [serial, pooled, checked]
-	GSParallel.verify = false
-	var clock_fast: Dictionary = _threads_scenario("ClockFast", 0, false, "tickclock")
-	var clock_slow: Dictionary = _threads_scenario("ClockSlow", 3, false, "tickclock")
-	GSParallel.verify = was_verify
+		extra[variant] = [_threads_scenario("Extra" + variant + "Off", 0, variant),
+			_threads_scenario("Extra" + variant + "On", 3, variant)]
+	var clock_fast: Dictionary = _threads_scenario("ClockFast", 0, "tickclock")
+	var clock_slow: Dictionary = _threads_scenario("ClockSlow", 3, "tickclock")
 	_check("snapshot_clock_from_tick: a run stalled on the wall clock sends the same bytes %s"
 			% _first_difference(clock_fast["payloads"], clock_slow["payloads"]),
 		(clock_fast["payloads"] as Array).size() > 100
@@ -47,124 +30,15 @@ func _test_snapshot_threads() -> void:
 	_check("it starved entities and split snapshots into parts (%d starved, %d multi-part)"
 			% [off["starved"], off["split"]],
 		int(off["starved"]) > 0 and int(off["split"]) > 0)
-	_check("with workers available the pooled path ran (%d of %d snapshots)"
-			% [on["pooled"], on["snapshots"]],
-		not GSParallel.available() or int(on["pooled"]) == int(on["snapshots"]))
-	_check("threads off never pools", int(off["pooled"]) == 0)
-	_check("snapshot workers line names the workers and the interest path (%s)" % on["note"],
-		not GSParallel.available() or (str(on["note"]).contains("workers active: 4")
-			and str(on["note"]).contains("interest distance")))
 	_check("four workers send the same payloads, byte for byte %s" % _first_difference(off["payloads"], on["payloads"]),
 		_first_difference(off["payloads"], on["payloads"]) == "")
 	_check_stall_keeps_budgets(off)
 	_check("four workers leave the same PeerViews and budgets after every tick %s"
 			% _first_difference(off["states"], on["states"]),
 		_first_difference(off["states"], on["states"]) == "")
-	_check("two workers with verify on: same payloads and state",
-		_first_difference(off["payloads"], verified["payloads"]) == ""
-			and _first_difference(off["states"], verified["states"]) == ""
-			and (not GSParallel.available() or int(verified["pooled"]) > 0))
-	# A build writes its peers' records in place, so running it twice would advance every
-	# view and accumulator twice: verify must leave these tasks alone. The byte comparison
-	# with the inline path above is what proves them instead.
-	_check("verify never re-runs a build that writes in place (%d re-runs)"
-			% (runs_after - runs_before),
-		runs_after == runs_before)
-	# Armed: a pooled build that ignores its peer's acks must be seen to differ, or the
-	# comparisons above prove nothing.
-	_check("armed: a pooled build that ignores acks is caught",
-		not GSParallel.available()
-			or _first_difference(off["payloads"], broken["payloads"]) != "")
-
 	_check_thread_variants(off, extra)
 
 	_test_first_entity_mid_tick()
-	_test_view_count()
-
-
-## A value for a declaration of [param type], with edge cases every few rounds.
-func _native_sample(type: int, round: int) -> Variant:
-	var edge := round % 9 == 0
-	match type:
-		GSNetVar.Type.BOOL:
-			return _rng.randi() % 2 == 0
-		GSNetVar.Type.UINT:
-			return _rng.randi_range(0, 400)
-		GSNetVar.Type.INT:
-			return _rng.randi_range(-700, 700)
-		GSNetVar.Type.VARINT:
-			return (1 << 40) - _rng.randi() if edge else _rng.randi_range(-100000, 100000)
-		GSNetVar.Type.FLOAT:
-			return _rng.randf_range(-1.0e5, 1.0e5)
-		GSNetVar.Type.FLOAT_RANGE:
-			return _rng.randf_range(-12.0, 12.0)
-		GSNetVar.Type.VECTOR3_POSITION:
-			return Vector3(_rng.randf_range(-3000, 3000), _rng.randf_range(-50, 50), _rng.randf_range(-3000, 3000))
-		GSNetVar.Type.VECTOR3_VELOCITY:
-			return Vector3(_rng.randf_range(-150, 150), _rng.randf_range(-150, 150), _rng.randf_range(-150, 150))
-		GSNetVar.Type.VECTOR3_RANGE:
-			return Vector3(_rng.randf_range(-6, 6), _rng.randf_range(-6, 6), _rng.randf_range(-6, 6))
-		GSNetVar.Type.DIRECTION:
-			return Vector3.ZERO if edge else Vector3(_rng.randf_range(-2, 2), _rng.randf_range(-2, 2), _rng.randf_range(-2, 2))
-		GSNetVar.Type.QUATERNION:
-			var q := Quaternion(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1))
-			return q * 3.0 if edge else q.normalized()
-		GSNetVar.Type.ANGLE:
-			return _rng.randf_range(-1000.0, 1000.0)
-		GSNetVar.Type.STRING:
-			return "ü€".repeat(300) + "x" if edge else "name-%d" % _rng.randi()
-		GSNetVar.Type.BYTES:
-			var b := PackedByteArray()
-			for _i in _rng.randi_range(0, 20):
-				b.append(_rng.randi() % 256)
-			return b
-	return null
-
-
-## Every native encoder writes what [method GSNetVar.write] writes, at every bit pad.
-func _native_encoders_match(loaded: bool) -> void:
-	var declarations: Array[GSNetVar] = [
-		GSNetVar.make(&"a", GSNetVar.Type.BOOL),
-		GSNetVar.make(&"b", GSNetVar.Type.UINT).bits(7),
-		GSNetVar.make(&"c", GSNetVar.Type.INT).bits(9),
-		GSNetVar.make(&"d", GSNetVar.Type.VARINT),
-		GSNetVar.make(&"e", GSNetVar.Type.FLOAT),
-		GSNetVar.make(&"f", GSNetVar.Type.FLOAT_RANGE).range_of(-10.0, 10.0).bits(12),
-		GSNetVar.make(&"g", GSNetVar.Type.VECTOR3_POSITION),
-		GSNetVar.make(&"h", GSNetVar.Type.VECTOR3_VELOCITY),
-		GSNetVar.make(&"i", GSNetVar.Type.VECTOR3_RANGE).range_of(-5.0, 5.0).bits(10),
-		GSNetVar.make(&"j", GSNetVar.Type.DIRECTION).bits(11),
-		GSNetVar.make(&"k", GSNetVar.Type.QUATERNION),
-		GSNetVar.make(&"l", GSNetVar.Type.ANGLE).bits(9),
-		GSNetVar.make(&"m", GSNetVar.Type.STRING),
-		GSNetVar.make(&"n", GSNetVar.Type.BYTES),
-	]
-	var holder := GSNetBehaviour.new()
-	for declaration in declarations:
-		declaration.bind_config(GSNetConfig.new())
-	holder.net_vars = declarations
-	var specs: Array = holder._native_spec()[1]
-	holder.free()
-	var core: Object = ClassDB.instantiate(GSNetNative.CORE_CLASS) if loaded else null
-	var compared := 0
-	var mismatched: Array = []
-	for round in 120:
-		for index in declarations.size():
-			var value: Variant = _native_sample(declarations[index].type, round)
-			for pad in 8:
-				var w := GSNetWriter.new(64)
-				if pad > 0:
-					w.write_bits(0, pad)
-				declarations[index].write(w, value)
-				if core == null:
-					continue
-				var got: Array = core.encode_value(specs[index], value, pad)
-				compared += 1
-				if got.size() != 2 or got[0] != w.to_bytes() or int(got[1]) != w.bit_length() - pad:
-					if mismatched.size() < 3:
-						mismatched.append("%s %s pad %d" % [GSNetVar.Type.keys()[declarations[index].type], value, pad])
-	_check("native: every encoder writes GSNetVar.write's bits at every pad (%d compared; %s)" % [compared, mismatched],
-		not loaded or (compared == 120 * 14 * 8 and mismatched.is_empty()))
 
 
 ## [method GSNetBehaviour._native_encode]'s two shortcuts: nothing is encoded for an owner-only
@@ -270,7 +144,7 @@ func _packed_float32_wire() -> void:
 func _check_stall_keeps_budgets(off: Dictionary) -> void:
 	_scenario_window_ahead_ms = 1000
 	_scenario_stall_ms = 2050
-	var stalled: Dictionary = _threads_scenario("ThreadsStall", 0, false)
+	var stalled: Dictionary = _threads_scenario("ThreadsStall", 0)
 	_scenario_window_ahead_ms = 3_600_000
 	_scenario_stall_ms = 0
 	_check("a 2 s stall inside a snapshot leaves the later peers' budgets alone %s"

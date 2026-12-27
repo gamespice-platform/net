@@ -8,8 +8,6 @@ static var by_script_id: Dictionary = {}
 static var simulates: Dictionary[int, bool] = {}
 ## Script id -> whether it defines [code]can_simulate[/code] over [GSNetIdentity]'s own.
 static var asks_simulate: Dictionary[int, bool] = {}
-## The reset value of the behaviour's signed set and fast pair: held by no caller, so is_same misses.
-static var no_set: Array = []
 ## Backs [member GSNetBehaviour.native_encode_shortcuts].
 static var native_encode_shortcuts := true
 ## Moves when any behaviour's declarations or any entity's behaviours are collected again: what a native copy of them compares.

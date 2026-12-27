@@ -70,10 +70,6 @@ var _send_budget := 0
 var _players_always := false
 var _far_coherent := false
 var _far_tiers := 1
-var _split := false
-var _native := false
-var _native_interest := false
-var _laps := {}
 var _client := false
 var _client_payloads: Array[PackedByteArray] = []
 
@@ -98,9 +94,6 @@ func _ready() -> void:
 			"--players-always": _players_always = true
 			"--far-coherent": _far_coherent = true
 			"--far-tiers": _far_tiers = value.to_int()
-			"--split": _split = true
-			"--native": _native = true
-			"--native-interest": _native = true; _native_interest = true
 			"--client": _client = true
 	_run.call_deferred()
 
@@ -121,8 +114,6 @@ func _make_host() -> GSNetManager:
 	config.max_entities_per_snapshot = _cap
 	config.snapshot_workers = _workers
 	config.peer_send_budget = _send_budget
-	config.native = _native
-	config.native_interest = _native_interest
 	host.config = config
 	add_child(host)
 	var _s := host.setup()
@@ -178,10 +169,7 @@ func _run() -> void:
 	for tick in range(1, _warm + _ticks + 1):
 		_move(players, npcs, tick)
 		var at := Time.get_ticks_usec()
-		if _split and _workers == 0 and not _native:
-			_split_tick(host, tick, tick > _warm)
-		else:
-			host.server_tick(tick)
+		host.server_tick(tick)
 		if tick > _warm:
 			times.append(float(Time.get_ticks_usec() - at) / 1000.0)
 		acks_due.append(tick)
@@ -195,7 +183,7 @@ func _run() -> void:
 	for t in times:
 		total += t
 	var row := {
-		"peers": _peers, "npcs": _npcs, "relevance": _relevance, "workers": _workers, "native": host._native_note if _native else "off",
+		"peers": _peers, "npcs": _npcs, "relevance": _relevance, "workers": _workers, "native": host.native_note(),
 		"far_every": _far_every, "far_tiers": _far_tiers, "send_budget": _send_budget, "mean_ms": snappedf(total / times.size(), 0.01),
 		"p50_ms": snappedf(times[times.size() / 2], 0.01),
 		"min_ms": snappedf(times[0], 0.01),
@@ -211,8 +199,6 @@ func _run() -> void:
 	var snaps := maxi(1, int(pc[&"snap_snapshots"]))
 	for k: String in ["prepare", "reads", "interest", "build", "thaw", "begin", "nint", "submit", "join", "apply"]:
 		row["ph_" + k] = snappedf(float(pc[StringName("snap_%s_usec" % k)]) / 1000.0 / snaps, 0.01)
-	for k: String in _laps:
-		row["lap_" + k] = snappedf(float(_laps[k]) / 1000.0 / times.size(), 0.01)
 	if _client:
 		_client_receive(host, row)
 	print("BENCH %s" % JSON.stringify(row))
@@ -261,58 +247,6 @@ func _client_receive(host: GSNetManager, row: Dictionary) -> void:
 	row["client_entities"] = guest.registry.all().size()
 	row["client_mean_ms"] = snappedf(total / maxf(1.0, times.size()), 0.001)
 	row["client_p50_ms"] = snappedf(times[times.size() / 2], 0.001) if not times.is_empty() else 0.0
-
-
-## The manager's inline snapshot path, the same calls, lapped by part (ms per tick in the row).
-func _split_tick(n: GSNetManager, tick: int, measure: bool) -> void:
-	n.clock.tick = maxi(n.clock.tick, tick)
-	var identities := n.registry.all()
-	var context := {"tick": tick, "config": n.config, "now_ms": Time.get_ticks_msec()}
-	var at := Time.get_ticks_usec()
-	var laps := _laps if measure else {}
-	for identity in identities:
-		identity.freeze_position()
-	n.interest._prepare(identities, context)
-	n.interest.index_snapshot(identities)
-	n._last_snapshot_tick = tick
-	for identity in identities:
-		for behaviour in identity.behaviours:
-			behaviour.begin_snapshot_reads(int(context["now_ms"]), false)
-	at = _lap(laps, "reads", at)
-	for peer_id in n._peers:
-		n.budget.begin_tick(peer_id)
-		var observer := n._observer_for(peer_id)
-		var relevant := n.interest.relevant_for(observer, identities, peer_id, context)
-		at = _lap(laps, "relevant", at)
-		if n.interest.thins():
-			var kept: Array[GSNetIdentity] = []
-			n.interest.thin_into(kept, observer, relevant, peer_id, context)
-			relevant = kept
-		var scores := n.interest.scores_for(observer, relevant, context)
-		at = _lap(laps, "thin_scores", at)
-		relevant = n.interest.prioritise(observer, relevant, n.config.entity_cap(), context, peer_id, scores)
-		relevant = n.budget.accumulate(peer_id, relevant, scores)
-		if n.config.peer_send_budget > 0 and relevant.size() > n.config.peer_send_budget:
-			var kept: Array[GSNetIdentity] = []
-			n._within_send_budget(kept, relevant, observer)
-			relevant = kept
-		at = _lap(laps, "rank_budget", at)
-		laps["pairs_built"] = int(laps.get("pairs_built", 0)) + relevant.size() * 1000
-		var _sent := n._send_to_peer(peer_id, tick, relevant)
-		at = _lap(laps, "build", at)
-	for identity in identities:
-		for behaviour in identity.behaviours:
-			behaviour.end_snapshot_reads()
-	n.interest.index_snapshot([])
-	for identity in identities:
-		identity.thaw_position()
-	at = _lap(laps, "reads", at)
-
-
-func _lap(laps: Dictionary, key: String, since: int) -> int:
-	var now := Time.get_ticks_usec()
-	laps[key] = int(laps.get(key, 0)) + now - since
-	return now
 
 
 func _body(behaviour: GSNetBehaviour) -> Node:

@@ -82,7 +82,7 @@ func cluster_sees(from: int, to: int) -> bool:
 	return rows[from * row_bytes + (to >> 3)] & (1 << (to & 7)) != 0
 
 
-## What the native core reads ([code]GSNetNativeCore.set_interest[/code]'s [code]vis[/code]). Packed
+## What the native core reads ([code]GSSimNetCore.set_interest[/code]'s [code]vis[/code]). Packed
 ## arrays are shared, not copied; the core copies them only when [member serial] changes.
 func native_dict() -> Dictionary:
 	return {

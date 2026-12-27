@@ -348,38 +348,23 @@ func _native_wire(packets: Array[PackedByteArray], script: Array[Array], held: W
 	_check("gs-sim's silent copy is the script's", copy == silent and int(calls.get("GSSimInputRead.read_one", 0)) == 1)
 
 
-## gs-sim's snapshot core counting every peer's sends itself (gs_net_manager_ledger.gd) against GDScript: the same
-## payloads, views and budgets. "held" reads the budgets every tenth tick, "cache" turns interest answers over.
+## gs-sim's snapshot core counts every peer's sends itself (gs_net_manager_ledger.gd): two calls a snapshot.
 func _test_send_ledger() -> void:
 	print("")
 	print("[send ledger]")
 	if not ClassDB.class_has_method(&"GSSimNetCore", &"submit_ledger"):
-		_missing_native("gs-sim's send ledger", 8)
+		_missing_native("gs-sim's send ledger", 2)
 		return
-	for variant: String in ["", "thin", "cache", "held", "nan"]:
-		_ledger_match(variant)
 	_ledger_visibility()
 	var calls := _ledger_match_calls()
 	_check("one submit and one finish a snapshot (%s)" % [calls],
 		int(calls.get("GSSimNetCore.submit_ledger", 0)) == 40 and int(calls.get("GSSimNetCore.finish_ledger", 0)) == 40)
 
 
-func _ledger_match(variant: String) -> void:
-	var serial: Dictionary = _threads_scenario("Ledger" + variant + "Off", 0, false, variant)
-	var ledger := _ledger_scenario("Ledger" + variant + "On", variant)
-	var apart := _first_difference(serial["payloads"], ledger["payloads"])
-	var states := _first_difference(serial["normal_states"], ledger["normal_states"])
-	_check("send ledger %s: the same payloads %s and views and budgets %s as GDScript" % [
-			variant if variant != "" else "base", apart, states],
-		(serial["payloads"] as Array).size() > 100 and apart == "" and states == "")
-
-
-## The map's PVS with an installed core: the core must rank interest itself, walls included. Asked of gs-net's own
-## class (never loaded here), the answer was no and every position, cluster and score stayed in GDScript.
+## The map's PVS: the core must rank interest itself, walls included.
 func _ledger_visibility() -> void:
-	_ledger_match("vis")
-	var walls := _ledger_scenario("LedgerVisWalls", "vis")
-	var open := _ledger_scenario("LedgerVisOpen", "")
+	var walls := _threads_scenario("LedgerVisWalls", 0, "vis")
+	var open := _threads_scenario("LedgerVisOpen", 0)
 	_check("the installed core ranks interest behind walls, and they hide something",
 		bool(walls["interest_native"]) and _first_difference(walls["payloads"], open["payloads"]) != "")
 
@@ -387,15 +372,6 @@ func _ledger_visibility() -> void:
 func _ledger_match_calls() -> Dictionary:
 	var _before: Variant = ClassDB.class_call_static(&"GSSimCalls", &"take")
 	ClassDB.class_call_static(&"GSSimCalls", &"set_enabled", true)
-	_ledger_scenario("LedgerCalls", "")
+	var _run := _threads_scenario("LedgerCalls", 0)
 	ClassDB.class_call_static(&"GSSimCalls", &"set_enabled", false)
 	return ClassDB.class_call_static(&"GSSimCalls", &"take")
-
-
-func _ledger_scenario(label: String, variant: String) -> Dictionary:
-	_scenario_install_core = true
-	_scenario_core_class = &"GSSimNetCore"
-	var out := _threads_scenario(label, 0, false, variant, true, true)
-	_scenario_install_core = false
-	_scenario_core_class = &""
-	return out

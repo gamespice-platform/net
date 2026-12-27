@@ -493,7 +493,7 @@ static func _values_equal(a: Variant, b: Variant) -> bool:
 
 ## Whether this property's encoding may contain byte-aligned data: a string or bytes, which
 ## align before their bytes, or a custom codec, which might. Such an encoding depends on the
-## bit of a byte it starts at; see [method GSNetBehaviour.write_state].
+## bit of a byte it starts at.
 func may_align() -> bool:
 	return type == Type.STRING or type == Type.BYTES or type == Type.CUSTOM
 

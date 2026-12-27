@@ -15,7 +15,7 @@ An entity dropped by the budget stays dirty (`write_state` updates the record, n
 
 ## Acked baselines
 
-`GSNetBehaviour.PeerView`, one per peer per behaviour. Three fields, because a snapshot goes out unreliably and being sent is not being received:
+A view, one per peer per behaviour, kept in gs-sim's `GSSimNetCore` (what this page calls `PeerView`). Three fields, because a snapshot goes out unreliably and being sent is not being received:
 
 - `acked`: confirmed by the peer.
 - `pending`: sent since, unconfirmed, oldest first.
@@ -77,7 +77,7 @@ Interest management is also the anti-cheat that works: data never sent cannot be
 Measured with 32 players at 128 ticks (game-airdrift's `tools/load_probe`), nearly all of a snapshot tick was per-entity bookkeeping done once **per peer**. What was done, none of it changing a byte on the wire:
 
 - **`_rebuild_believed` only when an entry was dropped unconfirmed.** Promotion of resolved entries cannot change `believed` (it is `acked` with pending laid over in tick order, and the resolved entries are the oldest), so `sync_peer_acks` and `trim_pending` rebuild only in the loss case.
-- **Each property is read once a snapshot.** The manager opens `begin_snapshot_reads()` on every behaviour before its peer loop and `end_snapshot_reads()` after; inside, `_read_for_send` reads once. Outside a snapshot it reads live, so nothing else sees a stale value.
+- **Each property is read once a snapshot**, by the core before its peer loop.
 - **`estimated_bits(peer)`** depends only on whether the peer is the owner, so it is two cached numbers.
 - **Encoded once per distinct set of properties** (`write_state` / `_encode` / `_signature`). For a moving player that set is the same for every peer but its owner. The bits are laid into each peer's packet with `GSNetWriter.write_bit_run`; the per-peer record is still per peer, and the recorded values are one dictionary shared by every peer's pending entry, which nothing writes to. A set out of declaration order is encoded fresh, since a bitmask cannot tell two orders apart.
 - **A set with anything byte-aligned is encoded per bit offset and copied, never shifted** (`GSNetVar.may_align`: strings, bytes, custom codecs). A string aligns before its bytes, so its padding depends on the bit it starts at; shifting a bit-0 encoding into place sent garbage strings. Everything else is one copy shifted into place (`write_shifted_run`).
@@ -105,14 +105,10 @@ What is left after that is the game half of the tick, not the network.
 
 How it stays the same answer:
 
-- **With 0 workers nothing changed.** The inline loop is the original `_send_to_peer` with the original interest, budget and behaviour calls; the pooled path is a separate copy (`_build_chunk`, `_build_peer`, `_apply_build`) that only runs when workers are on. The first version routed the inline path through the threaded design (a job and a result object per peer, copies of the interest and budget answers, an `EncodeCache` indirection and copy-on-write checks in every behaviour call) and cost 14% of snapshot time with threads off; one extra GDScript call per behaviour per peer is measurable at eight thousand a snapshot. A change to `_send_to_peer` is made to `_build_peer` too, and the byte comparison below fails until it is.
-- **Everything a worker reads is frozen first.** `begin_snapshot_reads(now_ms, true)` reads every property and both bit estimates before the fork, and each identity's position is copied (`freeze_position`), because a worker may not touch a node. The clock is read once per snapshot (`context["now_ms"]`), so interest linger and `max_rate` see the same instant on every thread.
-- **A task writes only its own peers' records.** One task per worker owns a contiguous run of peers (the pool gives a task an item index, never a worker index) and its own `EncodeCache`s. Every `PeerView` and budget record the build could touch is made on the main thread before the fork (`view_for`, `budget.begin_tick`), so a worker only reads the shared tables and writes into records no other task holds: views through `collect_for_view` / `write_for_view`, accumulators through `accumulate_record`, interest through `relevance` and `ranked`, which do not write the shared cache. An earlier version built a copy-on-write shadow of every view and installed it after the join: 15 ms of apply per snapshot at 64 players, for a purity only the verify mode used.
-- **Shared state and sends stay on the main thread, in peer order**: interest's cache and cap notes (`commit_relevance`, `note_cap`), the counters, the oversize warning, `send_fn`, the budget's packet note and stats.
-- **Opt-in per interest strategy.** `GSNetInterest.is_thread_safe()` is false unless a strategy says otherwise; the built-in All, Distance and Grid say true for exactly their own class, so a subclass that overrides `_is_relevant` is inline until it opts in. A custom `GSNetVar` codec runs on a worker too: it must not touch nodes.
+- **One path.** `GSSimNetCore` freezes every value, position and score first, then runs the same per-peer build inline or on workers, and hands results back in peer order. The GDScript inline and pooled copies are gone.
 - **Off on the web**, threads or not (`GSParallel.available()`), and wherever it is off the reason is logged once and shown in `describe_lines()`; when it is on, one INFO line says so (`snapshots are built on worker threads`), which is how a suite forced on shows that it pooled.
 
-`netcode_demo`'s `[snapshot threads]` section runs a scripted ten-peer game (distance interest that changes with motion, an owner per peer, lossy acks, a starving budget, parts at a small MTU, half the peers on the old wire format) inline, on four workers and on two with `GSParallel.verify` on, and compares every payload and every `PeerView` and budget after each tick byte for byte; it checks that a pooled build which ignores its peer's acks is caught. A build writes in place, so it is not a pure task and `GSParallel.verify` never re-runs it (the section checks that too): the comparison with the inline path is the proof instead. A view made before the fork that nothing was ever written into reads the same as no view (`PeerView.is_fresh`): the pooled path makes one for every entity and peer, the inline path only those it collects into.
+`netcode_demo`'s `[snapshot threads]` section runs a scripted ten-peer game (distance interest that changes with motion, an owner per peer, lossy acks, a starving budget, parts at a small MTU, half the peers on the old wire format) inline and on workers, and compares every payload and every view and budget after each tick byte for byte.
 
 **What it costs: threads off is back to what it was; threads on is not worth turning on yet.** Airdrift `tools/load_probe surf_mesa 32 64` with `LOAD_ACKS=1`, dev02 (6 cores, shared with two other suites), snapshot ms per tick, three runs each:
 

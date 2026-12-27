@@ -29,8 +29,7 @@ const _NATIVE_READ_HOOKS: Array[StringName] = [&"_net_read_property", &"_native_
 const _Statics := preload("gs_net_behaviour_statics.gd")
 
 
-## Whether the native core may read this behaviour's values without [method GSNetBehaviour._native_values]
-## ([member GSNetConfig.native_reads]): only when every script down to [GSNetBehaviour] is GDScript and none overrides a read
+## Whether the native core may read this behaviour's values without [method GSNetBehaviour._native_values]: only when every script down to [GSNetBehaviour] is GDScript and none overrides a read
 ## hook ([method Script.get_script_method_list] lists a method once per defining script, so an override shows as one more).
 func _native_direct_reads() -> bool:
 	var script := get_script() as Script

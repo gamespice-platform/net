@@ -38,8 +38,6 @@ extends GSNetInterest
 ## and is round the corner a moment later. 0 asks at every distance.
 @export var visibility_audible_radius: float = 8.0
 
-static var _native_visibility: int = -1
-
 ## Per identity (by instance id), its cluster this snapshot ([method _prepare]); empty outside a snapshot. Not keyed by the
 ## node: a typed Object key validates with get_script(), which a Node in the tree refuses off the main thread, so every
 ## worker-thread lookup would fail.
@@ -172,8 +170,7 @@ func _evaluate_into(
 func _prepare(all: Array[GSNetIdentity], context: Dictionary) -> void:
 	super._prepare(all, context)
 	_clusters.clear()
-	var config := context.get("config") as GSNetConfig
-	if _visibility_on() and not (config != null and config.native and config.native_interest and native_interest_ok()):
+	if _visibility_on() and not native_interest_ok():
 		for identity in all:
 			_clusters[identity.get_instance_id()] = visibility.cluster_of(identity.world_position())
 
@@ -234,16 +231,7 @@ func scores_for(observer: GSNetIdentity, entities: Array, context: Dictionary) -
 ## [member visibility] on, only a core that has [code]visibility_supported[/code] ([member native_core], else the class gs-net would make); an
 ## older binary leaves interest to GDScript rather than ignoring the walls.
 func native_interest_ok() -> bool:
-	if not (_exact() and use_squared and always_tags.is_empty()):
-		return false
-	if _visibility_on():
-		if native_core != null:
-			return native_core.has_method(&"visibility_supported")  # perf-lint: allow dynamic_call three times a snapshot, never per entity
-		if _native_visibility < 0:
-			_native_visibility = 1 if ClassDB.class_exists(&"GSNetNativeCore") \
-				and ClassDB.class_has_method(&"GSNetNativeCore", &"visibility_supported") else 0
-		return _native_visibility == 1
-	return true
+	return _exact() and use_squared and always_tags.is_empty()
 
 
 func native_config(config: GSNetConfig) -> Dictionary:

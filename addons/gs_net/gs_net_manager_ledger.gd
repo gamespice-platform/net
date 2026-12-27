@@ -1,9 +1,9 @@
 @tool
-extends "gs_net_manager_wire.gd"
+extends "gs_net_manager_state.gd"
 
 ## The native send ledger: gs-sim keeps every peer's acknowledgements, feature flags and budget counters
 ## between snapshots, so a snapshot is one submit and one finish in the core rather than a job, a
-## record and a result per peer. The bytes are those of [method GSNetManager._send_snapshots_native]'s other paths.
+## record and a result per peer.
 
 const _LEDGER_FLAG_COMPACT := 1
 const _LEDGER_FLAG_LEADS := 2
@@ -11,20 +11,6 @@ const _LEDGER_FLAG_LEADS := 2
 ## Acks the core has not taken yet, (peer, tick, ring size) each; kept only while [member _ledger_live].
 var _ledger_acks := PackedInt64Array()
 var _ledger_live: bool = false
-## Peer -> its first owned identity, for as long as the registry's owners stay as they were.
-var _ledger_observers: Dictionary[int, GSNetIdentity] = {}
-var _ledger_owners_at: int = -1
-
-
-## Whether [param core] can count the sends: it has the ledger, and nothing it would step over is
-## replaced by a game (a subclassed manager, budget, stats or message registry keeps the script path).
-## The manager is compared by its class name: naming its class here, in one of its own bases, makes Godot
-## compile the whole chain twice. A subclass has another name, or none.
-func _ledger_ok(core: Object) -> bool:
-	return (GSNetConfig.native_submit_batch
-		and (get_script() as Script).get_global_name() == &"GSNetManager" and budget.get_script() == GSNetBudget
-		and stats.get_script() == GSNetStats and messages.get_script() == GSNetMessageRegistry
-		and core.has_method(&"submit_ledger"))  # perf-lint: allow dynamic_call once a snapshot tick; an older native core lacks the ledger
 
 
 ## The script paths read [member _acks] themselves: nothing waits for the core any more.
@@ -46,49 +32,24 @@ func _ledger_drop(peer_id: int) -> void:
 func _send_ledger(core: Object, phase: int, period: int, context: Dictionary) -> int:  # perf-lint: allow untyped_array the interest strategy's own mixed context
 	var started := Time.get_ticks_usec()
 	var version := messages.peers_version
-	if _ledger_owners_at != registry.owners_version:
-		_ledger_owners_at = registry.owners_version
-		_ledger_observers.clear()
-	var observers: Array = []  # perf-lint: allow all once a snapshot tick; the native core takes plain VarArrays (a typed array fails the call)
-	var loads: Array = []  # perf-lint: allow all once a snapshot tick; plain VarArray for the native core
-	var rows := PackedInt64Array()  # perf-lint: allow alloc once a snapshot tick, handed to the native core
-	for peer_id in _peers:
-		if phase >= 0 and posmod(peer_id, period) != phase:
-			continue
-		var kept: GSNetBudget.PeerBudget = budget._peers.get(peer_id)
-		if kept == null or kept._ledger != core or kept._ledger_at != version:
-			_ledger_load(core, loads, peer_id, version)
-		var observer: Variant = _ledger_observers.get(peer_id)  # perf-lint: allow all may be a freed node, which a typed variable refuses
-		if not is_instance_valid(observer):
-			observer = _observer_for(peer_id)
-			_ledger_observers[peer_id] = observer
-		observers.append(observer)
-		var lead := Vector2i(GSNetInput.Buffer.LEAD_NONE, -1)
-		var buffer: GSNetInput.Buffer = _input_buffers.get(peer_id)
-		if buffer != null:
-			lead = buffer.take_lead_sample()
-		rows.append(peer_id)
-		rows.append(lead.x)
-		rows.append(lead.y)
+	var peers := PackedInt64Array(_peers)
+	var loads: Array = []
+	for peer_id: int in core.ledger_unheld(peers, budget._peers, phase, period, version):
+		_ledger_load(core, loads, peer_id, version)
 	var submit_at := Time.get_ticks_usec()
 	_snapshot_interest_usec_total += submit_at - started
-	var asked := PackedInt64Array([config.per_client_budget, GSNetInput.Buffer.LEAD_NONE])  # perf-lint: allow alloc once a snapshot tick
-	var queued: int = core.submit_ledger(asked, _ledger_acks, loads, rows, observers)  # perf-lint: allow dynamic_call the core is a native object the game makes; one call a snapshot tick
+	var asked := PackedInt64Array([
+		config.per_client_budget, GSNetInput.Buffer.LEAD_NONE, phase, period, registry.owners_version])
+	var queued: int = core.submit_ledger_roster(self, asked, _ledger_acks, loads, peers, _input_buffers)
 	_ledger_acks.clear()
 	_ledger_live = true
 	var finish_at := Time.get_ticks_usec()
 	_snapshot_submit_usec_total += finish_at - submit_at
 	var result: Array = core.finish_ledger()  # perf-lint: allow all mixed VarArray; the core is a native object the game makes; one call a snapshot tick
 	var apply_at := Time.get_ticks_usec()
-	_snapshot_join_usec = apply_at - finish_at
-	_snapshot_join_usec_total += _snapshot_join_usec
+	_snapshot_join_usec_total += apply_at - finish_at
 	_ledger_apply(result, context)
 	_snapshot_apply_usec_total += Time.get_ticks_usec() - apply_at
-	if queued != observers.size():
-		GSLog.error(CHANNEL, "the native core queued fewer peers than submitted", {  # perf-lint: allow alloc error path only
-			"queued": queued, "peers": observers.size()})
-		for peer_id in _peers:
-			budget.release_ledger(peer_id)
 	return queued
 
 

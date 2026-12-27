@@ -2,6 +2,8 @@
 
 `GSNetApi.LEVEL` (`addons/gs_net/gs_net_api.gd`) goes up by one when a game can call something new. Add a row here with each raise.
 
+Switches back to GDScript named below (`GSNetWriter.native_pack`, `native_unpack`, `GSNetClock.native`, `use_script`, `GSNetHistory.native_enabled`, `GSNetInputWire.native`, `GSNetConfig.native*`) are gone: GameSpice Sim is required.
+
 | Level | Added |
 | --- | --- |
 | 7 | GSNetClock.adopt_tick_rate(rate) |

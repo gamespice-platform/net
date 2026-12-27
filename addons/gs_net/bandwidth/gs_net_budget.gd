@@ -33,7 +33,7 @@ class PeerBudget extends RefCounted:
 	## edges rather than the condition. See [method GSNetBudget.begin_tick].
 	var was_starving: bool = false
 
-	## The GSNetNativeCore holding newer [member accumulators] and [member starved_ticks] than these
+	## The GSSimNetCore holding newer [member accumulators] and [member starved_ticks] than these
 	## two dictionaries (its native-interest builds keep them between snapshots), or null.
 	## [method GSNetBudget.for_peer] writes them back first.
 	var _native: Object = null
@@ -138,39 +138,6 @@ func accumulate(
 	return _by_accumulator(candidates, budget.accumulators)
 
 
-## [method accumulate] for a worker thread: the same writes, into [param budget] (the peer's
-## record from [method for_peer], made on the manager's thread, and written by no other
-## thread), and the order as an untyped list (see [method GSNetInterest.relevance]).
-func accumulate_record(
-	budget: PeerBudget,
-	candidates: Array,
-	scores: Dictionary
-) -> Array:
-	var count := candidates.size()
-	var values := PackedFloat64Array()
-	values.resize(count)
-	var accumulators := budget.accumulators
-	var waits := budget.starved_ticks
-	# maxf(score, 0.0), in that order: it turns a NaN score into 0, maxf(0.0, score) keeps it.
-	var threshold := starvation_ticks
-	var weight := starvation_weight
-	var i := 0
-	for identity: GSNetIdentity in candidates:
-		var id := identity.net_id
-		var waited: int = int(waits.get(id, 0)) + 1
-		waits[id] = waited
-		var total: float = float(accumulators.get(id, 0.0)) + maxf(float(scores.get(id, identity.priority)), 0.0)
-		if waited > threshold:
-			var over := float(waited - threshold)
-			total += over * over * weight
-		accumulators[id] = total
-		values[i] = maxf(0.0, total)
-		i += 1
-
-	var ordered: Array = []
-	_order_values_into(candidates, values, ordered)
-	return ordered
-
 
 ## [param candidates], highest accumulator first.
 static func _by_accumulator(
@@ -181,8 +148,7 @@ static func _by_accumulator(
 	return ordered
 
 
-## [method _by_accumulator] into [param ordered], typed or not: untyped from
-## [method accumulate_record] on a worker thread (see [method GSNetInterest.relevance]).
+## [method _by_accumulator] into [param ordered], typed or not: as the caller has it.
 static func _order_into(
 	candidates: Array, accumulators: Dictionary, ordered: Array
 ) -> void:

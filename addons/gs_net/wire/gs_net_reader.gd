@@ -28,9 +28,6 @@ enum Field {
 	TUPLES, ## A varint count plus min (over max is refused; 0: no limit), then the next bits rows for each item: an array of arrays, a FLAG's own bit left out.
 }
 
-## GameSpice Sim's [code]GSSimNetBits.unpack[/code] reads a whole body in one call for [method read_fields] when its library is loaded; false
-## or no library: the script reads. The same values either way.
-static var native_unpack := true
 static var _unpacker: Object = null
 
 var _bytes: PackedByteArray

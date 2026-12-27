@@ -29,7 +29,7 @@ Read the family [CLAUDE.md](../../CLAUDE.md) first; this file is only what is sp
 
 | Path | What |
 | --- | --- |
-| `addons/gs_net/gs_net_manager.gd` | tick loop, snapshot receive, message routing; extends `gs_net_manager_receive.gd` < `_send.gd` < `_wire.gd` < `_state.gd` (snapshot receive and entity apply, snapshot send, wire build, state) |
+| `addons/gs_net/gs_net_manager.gd` | tick loop, snapshot receive, message routing; extends `gs_net_manager_receive.gd` < `_send.gd` < `_state.gd` (snapshot receive and entity apply, snapshot send, state) |
 | `addons/gs_net/core/` | `GSNetClock` (three timelines: read it first), `GSNetConfig` (all tuning; `describe_budget()`) |
 | `addons/gs_net/wire/` | writer (bit packing, quantisation), reader (the untrusted side), messages, the registry (derived ids, framing, schema exchange), packets (batching, fragmentation) |
 | `addons/gs_net/replication/` | `GSNetVar`, `GSNetIdentity`, `GSNetBehaviour` (what a game subclasses most), registry (ids never reused), spawner (prefab allow-list, factories) |
@@ -103,13 +103,13 @@ Short forms; the reasoning is in the linked file.
 
 **Replication**
 
-- Dirty tracking is per peer (`PeerView`: acked, pending, believed); a lost snapshot's properties go dirty again. [replication](docs/replication.md#acked-baselines)
+- Dirty tracking is per peer (acked, pending, believed), kept in gs-sim's `GSSimNetCore`; there is no GDScript send path; a lost snapshot's properties go dirty again. [replication](docs/replication.md#acked-baselines)
 - Acks are optional and carried by the host (`encode_ack` in the input packet). A client acks only a fully-applied snapshot. [replication](docs/replication.md#acked-baselines)
 - The owner's predicted entity, and any property lost once, stay owed until confirmed. [replication](docs/replication.md#owed-until-confirmed)
 - The interest cache is pinned with what the peer owns and everything `always_relevant`, as a new dictionary. [replication](docs/replication.md#the-interest-cache-is-a-cache-of-one-instant)
 - A property set with anything byte-aligned (`may_align`) is encoded per bit offset, never shifted. [replication](docs/replication.md#what-a-snapshot-costs)
-- Snapshots read each property once, inside `begin_snapshot_reads` / `end_snapshot_reads`. [replication](docs/replication.md#what-a-snapshot-costs)
-- `snapshot_workers` builds per-peer snapshots on worker threads (API 11, off by default): a build reads only what was frozen before the fork, writes only its own peers' records (made on the main thread first), and leaves shared state, counters and sends to the main thread in peer order. With 0 workers the original `_send_to_peer` runs, untouched; `_build_peer` is its copy for workers, so a change to one is made to both, or the byte comparison in `[snapshot threads]` fails. [replication](docs/replication.md#snapshots-on-worker-threads)
+- The core reads each property once a snapshot, calling `_net_read_property` only where a behaviour overrides it. [replication](docs/replication.md#what-a-snapshot-costs)
+- `snapshot_workers` builds per-peer snapshots on worker threads (API 11, off by default) inside `GSSimNetCore`; the bytes equal the inline run's, which `[snapshot threads]` compares. [replication](docs/replication.md#snapshots-on-worker-threads)
 - Net ids are never reused; a freed identity is dropped from every table without being typed. [replication](docs/replication.md#identities)
 - `server_tick` simulates, records and sends only identities still registered as themselves: one unregistered by another behaviour mid-tick is skipped, one registered mid-tick waits for the next tick. [history](docs/history.md) #30
 - `local_peer_id` forwards to the registry through a setter: never keep a second copy of it. [replication](docs/replication.md#identities)

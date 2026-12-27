@@ -1,5 +1,7 @@
 # The native snapshot core
 
+GameSpice Sim's `GSSimNetCore` is now required and is the only send path: `GSNetConfig.native`, `native_interest`, `native_reads` and the GDScript send are gone. What follows describes the C++ library it replaced, kept for its reasoning and measurements.
+
 An optional C++ library (a GDExtension built with godot-cpp) that does the per-peer half of a server's snapshot send: what each peer is believed to hold, what is dirty for it, the encoding, and its snapshot parts. On by default since v0.1.23 (`GSNetConfig.native`; `GS_NET_NATIVE=0` or `--net-native=false` turns it off); the GDScript path is always there and is what runs whenever the library is off or cannot load. It changes no byte on the wire, so clients, browsers included, are unaffected and never load it.
 
 ## Why

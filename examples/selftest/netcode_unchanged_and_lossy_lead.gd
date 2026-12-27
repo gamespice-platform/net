@@ -199,7 +199,7 @@ func _unchanged_relevance(rig: QuietRig) -> void:
 		(mark & 0xF) >= (mark >> 4) + 1)
 
 
-## The reader's half of [method GSNetManager._write_gamma] (gs-sim reads it for the client). -1, with the reader failed or not, for a width
+## The reader's half of [method _write_gamma] (gs-sim reads it for the client). -1, with the reader failed or not, for a width
 ## past [constant GSNetRegistry.ID_BITS]: no id, gap or run needs more, and a stream of zeros
 ## from a broken packet must not become a long loop.
 static func _read_gamma(reader: GSNetReader) -> int:
@@ -226,9 +226,9 @@ func _unchanged_codec(rig: QuietRig) -> void:
 	var sets := [[1, 2, 3, 4, 5], [7, 100, 4000, 16000000], [3, 4, 9, 10, 11, 12, 40], [1]]
 	for ids_set: Array in sets:
 		var ids := PackedInt32Array(ids_set)
-		var runs := GSNetManager._unchanged_runs(ids)
+		var runs := _unchanged_runs(ids)
 		var w := GSNetWriter.new()
-		GSNetManager._write_unchanged_tail(w, runs)
+		_write_unchanged_tail(w, runs)
 		var r := w.to_reader()
 		var got: Array = []
 		var _m := r.read_uint(8)
@@ -241,7 +241,7 @@ func _unchanged_codec(rig: QuietRig) -> void:
 				got.append(id)
 			cursor = first + length
 		if got != ids_set or w.bit_length() + GSNetManager.SNAPSHOT_PART_TRAILER_BITS \
-				!= GSNetManager._unchanged_tail_bits(runs):
+				!= _unchanged_tail_bits(runs):
 			codec_ok = false
 	_check("unchanged runs round-trip, and their size is known before writing", codec_ok)
 
@@ -250,8 +250,8 @@ func _unchanged_codec(rig: QuietRig) -> void:
 	bad.write_uint(20, 32)
 	bad.write_uint(0, 12)
 	bad.write_uint(GSNetManager.UNCHANGED_TAIL_MARK, 8)
-	GSNetManager._write_gamma(bad, 1)
-	GSNetManager._write_gamma(bad, on_fresh[0].identity.net_id)
+	_write_gamma(bad, 1)
+	_write_gamma(bad, on_fresh[0].identity.net_id)
 	bad.write_bits(0, 12)
 	var before: Variant = on_fresh[0].applied
 	var refused := fresh.receive_snapshot(bad.to_bytes())
@@ -782,3 +782,64 @@ func _test_mismatch_accounting() -> void:
 	# Within the wire's rounding of the input (predict_wire_input), as for a player who never died.
 	_check("a dead player's reconciles are not mispredictions (%s; %d unpredicted, %.4f m off)" % [dead["mismatches"], unpredicted, float(dead["apart"])],
 		dead_count == 1 and unpredicted >= 10 and float(dead["apart"]) < 0.05)
+
+
+# The unchanged list as the server's core writes it, spelled out here to feed the client's reader.
+static func _unchanged_runs(ids: PackedInt32Array) -> PackedInt32Array:
+	var out: PackedInt32Array = []
+	if ids.is_empty():
+		return out
+	var sorted := ids.duplicate()
+	sorted.sort()
+	var start := sorted[0]
+	var length := 1
+	for i in range(1, sorted.size()):
+		var id := sorted[i]
+		if id == start + length:
+			length += 1
+		elif id >= start + length:
+			out.append(start)
+			out.append(length)
+			start = id
+			length = 1
+	out.append(start)
+	out.append(length)
+	return out
+
+
+static func _unchanged_tail_bits(runs: PackedInt32Array) -> int:
+	var bits := 8 + _gamma_bits(runs.size() >> 1) + GSNetManager.SNAPSHOT_PART_TRAILER_BITS
+	var cursor := 0
+	for i in range(0, runs.size(), 2):
+		bits += _gamma_bits(runs[i] - cursor) + _gamma_bits(runs[i + 1] - 1)
+		cursor = runs[i] + runs[i + 1]
+	return bits
+
+
+static func _write_unchanged_tail(writer: GSNetWriter, runs: PackedInt32Array) -> void:
+	writer.write_uint(GSNetManager.UNCHANGED_TAIL_MARK, 8)
+	_write_gamma(writer, runs.size() >> 1)
+	var cursor := 0
+	for i in range(0, runs.size(), 2):
+		_write_gamma(writer, runs[i] - cursor)
+		_write_gamma(writer, runs[i + 1] - 1)
+		cursor = runs[i] + runs[i + 1]
+
+
+static func _write_gamma(writer: GSNetWriter, value: int) -> void:
+	var n := value + 1
+	var width := 0
+	while (n >> (width + 1)) != 0:
+		width += 1
+	if width > 0:
+		writer.write_bits(0, width)
+	for bit in range(width, -1, -1):
+		writer.write_bits((n >> bit) & 1, 1)
+
+
+static func _gamma_bits(value: int) -> int:
+	var n := value + 1
+	var width := 0
+	while (n >> (width + 1)) != 0:
+		width += 1
+	return 2 * width + 1

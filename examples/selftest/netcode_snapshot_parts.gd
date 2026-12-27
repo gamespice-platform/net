@@ -258,8 +258,6 @@ func _parts_check_max_parts(s: Dictionary, MTU: int) -> void:
 	sent.clear()
 
 
-
-
 ## A thousand-entity world under the default entity cap reaches a client whole, within the parts limit.
 func _test_snapshot_thousand() -> void:
 	print("")
@@ -319,7 +317,6 @@ func _test_snapshot_thousand() -> void:
 		var _r := watcher.receive_snapshot(payload)
 	_check("a world too big for sixteen parts is cut at %d, still within the MTU, and decodes (%d)" % [sent.size(), watcher.stats.decode_failures],
 		sent.size() <= GSNetManager.MAX_SNAPSHOT_PARTS and watcher.stats.decode_failures == failures_before)
-	_check("and the overflow was logged once", host._warned_parts or sent.size() < GSNetManager.MAX_SNAPSHOT_PARTS)
 
 	host.stop()
 	watcher.stop()
@@ -327,54 +324,6 @@ func _test_snapshot_thousand() -> void:
 	remove_child(watcher)
 	host.free()
 	watcher.free()
-	_thousand_native_matches(ENTITIES, MTU)
-
-
-## The same thousand-entity world built by the native core and by GDScript: every part byte for byte.
-func _thousand_native_matches(count: int, mtu: int) -> void:
-	if not GSNetNative.load_library().ok:
-		print("  native library not loaded; thousand-entity native comparison skipped")
-		return
-	var runs: Array = []
-	for native in [false, true]:
-		var host := _parts_manager("ThousandNativeServer%s" % native, true, mtu, native)
-		var watcher := _parts_manager("ThousandNativeClient%s" % native, false, mtu)
-		var sent: Array[PackedByteArray] = []
-		host.send_fn = func(peer_id: int, payload: PackedByteArray, d: int) -> void:
-			if peer_id == 2 and d == GSNetMessage.Delivery.UNRELIABLE:
-				sent.append(payload)
-			elif peer_id == 2:
-				var _schema := watcher.receive(payload, 1)
-		host.start()
-		watcher.start()
-		host.add_peer(2)
-		host.spawner.register_factory(&"player", _build_player)
-		watcher.spawner.register_factory(&"player", _build_player)
-		var on_server: Array[Movement] = []
-		var on_client: Array[Movement] = []
-		_spawn_mirrored(host, watcher, count, on_server, on_client)
-		var all: Array = []
-		var tick := 3
-		for _round in 3:
-			host.server_tick(tick)
-			tick += 1
-			for payload in sent:
-				all.append(payload)
-				var _r := watcher.receive_snapshot(payload)
-				var _a := host.receive_ack_payload(2, watcher.encode_ack())
-			sent.clear()
-		runs.append({"payloads": all, "native_used": host._native != null})
-		host.stop()
-		watcher.stop()
-		remove_child(host)
-		remove_child(watcher)
-		host.free()
-		watcher.free()
-	_check("native: the thousand-entity world is built natively at MTU %d" % mtu, bool(runs[1]["native_used"]))
-	_check("native: %d parts of a thousand entities equal GDScript's byte for byte %s" % [
-			(runs[0]["payloads"] as Array).size(), _first_difference(runs[0]["payloads"], runs[1]["payloads"])],
-		(runs[0]["payloads"] as Array).size() > 3
-			and _first_difference(runs[0]["payloads"], runs[1]["payloads"]) == "")
 
 
 ## Spawns [param count] players on [param host], mirrored on [param watcher], each at x = 1 + index.
@@ -422,73 +371,17 @@ func _check_thread_variants(off: Dictionary, extra: Dictionary) -> void:
 		var runs: Array = extra[variant]
 		var serial: Dictionary = runs[0]
 		if variant == "thin":
-			for k in [1, 2]:
-				_check("thin: pooled runs send the same payloads and state as the inline path",
-					_first_difference(serial["payloads"], runs[k]["payloads"]) == ""
-						and _first_difference(serial["states"], runs[k]["states"]) == "")
+			_check("thin: a pooled run sends the same payloads and state as the inline path",
+				_first_difference(serial["payloads"], runs[1]["payloads"]) == ""
+					and _first_difference(serial["states"], runs[1]["states"]) == "")
 			continue
-		_check("%s: the scenario sent snapshots under a held cache, linger and stagger (%d payloads, %d cached peers)"
-				% [variant, (serial["payloads"] as Array).size(), serial["cache_hits"]],
-			(serial["payloads"] as Array).size() > 100 and int(serial["cache_hits"]) > 0)
-		for k in [1, 2]:
-			var other: Dictionary = runs[k]
-			_check("%s: %s workers send the same payloads and state as the inline path (payloads: %s; state: %s; pooled %d)"
-					% [variant, "three" if k == 1 else "two (verify on)", _first_difference(serial["payloads"], other["payloads"]),
-						_first_difference(serial["states"], other["states"]), other["pooled"]],
-				_first_difference(serial["payloads"], other["payloads"]) == ""
-					and _first_difference(serial["states"], other["states"]) == ""
-					and (not GSParallel.available() or int(other["pooled"]) > 0))
-
-
-## Send views exist only for what a peer is sent, not one per behaviour of every entity for
-## every peer. Two peers, entities far from both, inline and on workers.
-func _test_view_count() -> void:
-	var counts := {}
-	for workers in [0, 2]:
-		var host := _parts_manager("ViewCount%d" % workers, true, 1200)
-		host.config.snapshot_workers = workers
-		var probe := FrozenProbe.new()
-		probe.radius = 5.0
-		probe.evaluation_interval_sec = 0.0
-		host.interest = probe
-		host.send_fn = func(_peer_id: int, _payload: PackedByteArray, _d: int) -> void:
-			pass
-		host.start()
-		host.spawner.register_factory(&"counted", _build_counted)
-		var modern := host.messages.schema_payload()
-		for peer in [2, 3]:
-			host.add_peer(peer)
-			var _adopted := host.receive(modern, peer)
-		var all: Array = []
-		for i in 20:
-			var owner_peer := 2 if i == 0 else (3 if i == 6 else 0)
-			var x := 0.0 if i < 6 else (100.0 if i < 12 else 1000.0)
-			var identity: GSNetIdentity = host.spawner.spawn(&"counted", owner_peer, Transform3D(Basis.IDENTITY, Vector3(x, 0, 0)), 0).value
-			all.append(identity)
-		var behaviours := 0
-		for tick in range(1, 5):
-			host.server_tick(tick)
-		var views := 0
-		var far_views := 0
-		for i in all.size():
-			var identity: GSNetIdentity = all[i]
-			behaviours += identity.behaviours.size()
-			for behaviour in identity.behaviours:
-				views += behaviour._views.size()
-				if i >= 12:
-					far_views += behaviour._views.size()
-		counts[workers] = [views, far_views, behaviours]
-		for identity: GSNetIdentity in host.registry.all():
-			var body := identity.get_parent()
-			if body != null and body.is_inside_tree():
-				body.get_parent().remove_child(body)
-		remove_child(host)
-		host.free()
-	_check("views: pooled and inline make the same (%s vs %s)" % [counts[2], counts[0]],
-		counts[2][0] == counts[0][0] and counts[2][1] == counts[0][1])
-	_check("views: only the %d relevant (peer, behaviour) pairs, not %d (%d made, %d for unseen entities)"
-			% [12, 2 * counts[2][2], counts[2][0], counts[2][1]],
-		counts[2][0] == 12 and counts[2][1] == 0)
+		_check("%s: the scenario sent snapshots under a held cache, linger and stagger (%d payloads)"
+				% [variant, (serial["payloads"] as Array).size()], (serial["payloads"] as Array).size() > 100)
+		var other: Dictionary = runs[1]
+		_check("%s: three workers send the same payloads and state as the inline path (payloads: %s; state: %s)"
+				% [variant, _first_difference(serial["payloads"], other["payloads"]), _first_difference(serial["states"], other["states"])],
+			_first_difference(serial["payloads"], other["payloads"]) == ""
+				and _first_difference(serial["states"], other["states"]) == "")
 
 
 ## A peer's first entity registered inside a tick, with workers on: the snapshot locates the
@@ -534,11 +427,8 @@ func _test_first_entity_mid_tick() -> void:
 
 	for tick in range(1, 7):
 		host.server_tick(tick)
-	var pooled_runs: int = host._snapshot_pooled
 	_check("mid-tick: peer 4's entity exists, spawned during tick 3", driver.spawned
 		and not host.registry.owned_by(4).is_empty())
-	_check("mid-tick: the snapshots were built on workers (%d)" % pooled_runs,
-		not GSParallel.available() or pooled_runs > 0)
 	_check("mid-tick: interest asked about the late observer (%d asks)" % probe.asks_with_observer,
 		probe.asks_with_observer > 0)
 	_check("mid-tick: never asked about an observer that was not frozen (%d asks)" % probe.unfrozen_asks,
@@ -554,14 +444,6 @@ func _test_first_entity_mid_tick() -> void:
 	host.free()
 
 
-## [member GSNetConfig.native_reads] for the next [method _threads_scenario] runs; -1 keeps the default.
-var _scenario_native_reads := -1
-## True: [method _threads_scenario] makes the core itself and installs it with
-## [method GSNetManager.set_native_core], as a game with its own core does.
-var _scenario_install_core := false
-## The class that core is, as gs-sim's own; empty is gs-net's library.
-var _scenario_core_class := &""
-
 ## How far ahead of the wall clock [method _threads_scenario] starts each tick's budget window (ms): an hour, so no box stall rolls it.
 var _scenario_window_ahead_ms := 3_600_000
 
@@ -571,8 +453,7 @@ var _scenario_stall_ms := 0
 
 ## One run of [method _test_snapshot_threads]'s game; everything it sent and kept, as bytes.
 func _threads_scenario(
-	label: String, workers: int, skew: bool, variant: String = "", native: bool = false,
-	native_interest: bool = false
+	label: String, workers: int, variant: String = ""
 ) -> Dictionary:
 	const PEERS := 10
 	const ENTITIES := 40
@@ -580,14 +461,6 @@ func _threads_scenario(
 
 	var host := _parts_manager(label, true, 320)
 	host.config.snapshot_workers = workers
-	host.config.native = native and variant != "toggle"
-	host.config.native_interest = native_interest
-	if _scenario_native_reads >= 0:
-		host.config.native_reads = _scenario_native_reads
-	if _scenario_install_core and host.config.native:
-		var made := (GSNetNative.make_core(host.config) if _scenario_core_class.is_empty()
-			else GSResult.success(ClassDB.instantiate(_scenario_core_class)))
-		host.set_native_core(made.value if made.ok else null, "installed" if made.ok else "installed none")
 	# 1500 B per window of ten ticks (the window is scripted below): well under what the
 	# entities in view want, so the accumulator decides who waits.
 	host.config.per_client_budget = 1500
@@ -595,7 +468,6 @@ func _threads_scenario(
 	distance.radius = 14.0
 	distance.evaluation_interval_sec = 0.0
 	host.interest = distance
-	host._test_skew_pooled = skew
 	# Every run compares bytes with another run, so lingering expires on the snapshot clock counted in
 	# ticks: on the wall clock a run slowed by a loaded machine let a leaver go ticks earlier (the
 	# "thin" and installed-core comparisons failed now and then on 4 extra entries).
@@ -725,13 +597,6 @@ func _threads_scenario(
 				cached["at_ms"] = 0
 			if host._native != null:
 				host._native.call(&"expire_interest")
-		# Native on at 10 and off at 24 must resend as a run that forgot every view then.
-		if variant == "toggle" and (tick == 10 or tick == 24):
-			if native:
-				host.config.native = tick == 10
-			else:
-				for c in behaviours:
-					c._views.clear()
 		var before := payloads.size()
 		stall["tick"] = tick
 		host.server_tick(tick)
@@ -776,16 +641,10 @@ func _threads_scenario(
 
 	var out := {
 		"payloads": payloads, "states": states, "peers_fed": peers_fed.size(),
-		"starved": starved, "split": split, "pooled": host._snapshot_pooled, "note": host._snapshot_threads_note,
-		"snapshots": TICKS, "cache_hits": 0, "normal_states": normal_states,
-		"native_note": host.native_note(),
+		"starved": starved, "split": split,
+		"normal_states": normal_states,
 		"interest_native": host.native_core() != null and bool(host._native.call(&"describe").get("interest", false)),
-		"read_mode": int(host._native.call(&"describe").get("read_mode", -1)) if host._native != null else -1,
-		"read_mismatches": int(host._native.call(&"describe").get("read_mismatches", 0)) if host._native != null else 0,
 	}
-	if rich:
-		# Hits that happened: a cache entry older than the first tick's can only be a hit.
-		out["cache_hits"] = host.interest._cache.size()
 	for c in behaviours:
 		var body := c.identity.get_parent()
 		if body.is_inside_tree():

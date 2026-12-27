@@ -53,8 +53,6 @@ func _run() -> void:
 	_test_spawning()
 	_test_freed_entity()
 	_test_unregistered_mid_tick()
-	_test_acked_baselines()
-	_test_shared_dirty_sets()
 	_test_standing_still()
 	_test_remote_bumps()
 	_test_reconcile_once_per_frame()

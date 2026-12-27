@@ -32,38 +32,12 @@ const MAX_SNAPSHOT_PARTS := 16
 ## wall clock each expires a cache at a different tick (API 28).
 @export var snapshot_clock_from_tick: bool = false
 
-## Whether peers in step share one dirty set per entity per snapshot ([method
-## GSNetBehaviour.collect_dirty]).
-@export var share_dirty_sets: bool = true
 
 ## Worker threads that build per-peer snapshots: 0 builds every peer's on the thread that ticks (the
 ## default), -1 is the processor count less one (at most [constant GSParallel.AUTO_MAX]), n is at most
 ## n.
 @export_range(-1, 64) var snapshot_workers: int = 0
 
-## Build server snapshots in the optional native library ([GSNetNative]): the same bytes, several
-## times cheaper; falls back to GDScript where it cannot load. See docs/native.md.
-## Environment [code]GS_NET_NATIVE[/code], command line [code]--net-native[/code].
-@export var native: bool = true
-
-## Where the native library's [code].cfg[/code] is; empty is the addon's own
-## ([code]addons/gs_net/native/gs_net_native.cfg[/code]), then [code]gs_net_native/[/code] next
-## to the executable. Environment [code]GS_NET_NATIVE_PATH[/code].
-@export var native_path: String = ""
-
-## With [member native], also run [GSNetInterestDistance]'s selection and the budget's ordering in
-## the library: the same bytes, a third of the tick at 100 clients. Ignored for any other strategy.
-## Environment [code]GS_NET_NATIVE_INTEREST=0[/code] or [code]--net-native-interest=false[/code] turns it off.
-@export var native_interest: bool = true
-
-## With [member native_interest], every peer of a snapshot goes to the core in one [code]submit_peers_interest[/code]
-## call, not one per peer: same jobs, same order, same bytes. False, or a core without it, submits per peer.
-## One switch for the process (a game's cvar writes it), read once per snapshot. (API 29.)
-static var native_submit_batch := true
-
-## How the native core reads each behaviour's values when a snapshot opens: [code]1[/code] in the library, [code]0[/code] through [code]GSNetBehaviour._native_values[/code], [code]2[/code] both, counting a difference as [code]read_mismatches[/code] in [code]describe()[/code] and sending GDScript's values. Same bytes either way.
-## Environment [code]GS_NET_NATIVE_READS[/code], command line [code]--net-native-reads[/code].
-@export_range(0, 2) var native_reads: int = 1
 
 ## On a client, run [method GSNetBehaviour._net_state_applied] only for a behaviour whose read changed a value (one not in its baseline, of another type, or unequal), or that sets
 ## [member GSNetBehaviour.state_applied_every_snapshot]; a predicted entity's rewind always runs it. An entity the snapshot repeats unchanged costs no hook call, natively
@@ -233,7 +207,7 @@ static var native_submit_batch := true
 
 ## The most parts one snapshot is cut into; the rest waits. 0 means the wire's most (16, [constant GSNetManager.MAX_SNAPSHOT_PARTS]).
 ## A negative or over-16 value fails [method validate] rather than being clamped.
-## A native core from before `takes_part_cap` knows only 16, so under 16 snapshots are built in GDScript. (API 21.)
+## (API 21.)
 @export var max_snapshot_parts: int = 16
 
 ## Bytes per second sent to one client. 0 is unlimited. The budget interest management and
@@ -301,13 +275,6 @@ func validate() -> GSResult:
 			GSError.CODE_INVALID,
 			"max_snapshot_parts must be 0 (the wire's 16) or 1..16; the part trailer is four bits a field.",
 			str(max_snapshot_parts)
-		)
-
-	if native_reads < 0 or native_reads > 2:
-		return GSResult.fail(
-			GSError.CODE_INVALID,
-			"native_reads must be 0 (GDScript's _native_values), 1 (read in the library) or 2 (both, compared).",
-			str(native_reads)
 		)
 
 	if snapshot_workers < -1:

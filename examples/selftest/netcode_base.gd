@@ -217,7 +217,7 @@ class Coded extends Rich:
 
 
 ## A [Counted] whose `_net_read_property` computes what it sends: the native core must read it
-## through GDScript ([member GSNetConfig.native_reads] reads a plain one itself).
+## through GDScript (it reads a plain one itself).
 class Computed extends Counted:
 	func _net_read_property(property: StringName) -> Variant:
 		if property == &"health":
