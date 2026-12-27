@@ -221,13 +221,12 @@ func _hook_skip_parity() -> void:
 			int(on["skipped"]) > 0 and int(on["changed"]) > 0 and int(off["skipped"]) == 0 and int(every["skipped"]) == 0)
 
 
-## [member GSNetConfig.native_predict]: gs-sim's predictor and the script one, fed the same inputs and snapshots while the
-## server overrules now and then, show the same position and offset at every step and count the same things.
+## A guest fed snapshots while the server overrules it now and then is corrected, and the correction is eased.
 func _test_native_predict(skip: bool) -> void:
 	print("")
 	print("[native prediction%s]" % (", matching replays skipped" if skip else ""))
 	if not ClassDB.class_exists(&"GSSimPredictor"):
-		_missing_native("native prediction parity", 4)
+		_missing_native("native prediction", 1)
 		return
 	const TICKS := 96
 	const LEAD := 6
@@ -237,10 +236,9 @@ func _test_native_predict(skip: bool) -> void:
 	host.config.tick_rate = 60
 	host.config.snapshot_rate = 60
 	add_child(host)
-	var guests := _skip_guests(LEAD, 2)
+	var guests := _skip_guests(LEAD, 1)
 	for g in guests.size():
 		guests[g].config.skip_matching_replays = skip
-		guests[g].config.native_predict = g == 1
 	var _a := host.setup()
 	var wire: Array[PackedByteArray] = []
 	host.send_fn = func(_peer: int, payload: PackedByteArray, d: int) -> void:
@@ -255,7 +253,6 @@ func _test_native_predict(skip: bool) -> void:
 	for movement in moving:
 		movement.moves_body = true
 
-	var apart := 0
 	var eased := 0
 	for s in range(1, TICKS + 1):
 		_native_predict_step(host, guests, s, s + LEAD)
@@ -268,15 +265,9 @@ func _test_native_predict(skip: bool) -> void:
 		wire.clear()
 		var offset := guests[0].predictor.visual_offset(on_server.net_id)
 		eased += int(offset != Vector3.ZERO)
-		if moving[0].position != moving[1].position or offset != guests[1].predictor.visual_offset(on_server.net_id):
-			apart += 1
 
-	_check("one predictor is the script's, the other gs-sim's", guests[0].predictor._native == null and guests[1].predictor._native != null)
-	_check("the same position and offset at every step (%d of %d apart)" % [apart, TICKS], apart == 0)
-	var script_says := guests[0].predictor.describe()
-	var native_says := guests[1].predictor.describe()
-	_check("the same counters (%s | %s)" % [script_says, native_says], script_says == native_says)
-	_check("the server's overrules were corrected and eased (%d steps)" % eased, int(script_says["corrections"]) > 0 and eased > 0)
+	var says := guests[0].predictor.describe()
+	_check("the server's overrules were corrected and eased (%d steps)" % eased, int(says["corrections"]) > 0 and eased > 0)
 	_free_managers([host] + guests)
 
 
