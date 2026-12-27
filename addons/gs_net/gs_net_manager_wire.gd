@@ -624,25 +624,6 @@ static func _gamma_bits(value: int) -> int:
 	return 2 * width + 1
 
 
-## The reader's half of [method _write_gamma]. -1, with the reader failed or not, for a width
-## past [constant GSNetRegistry.ID_BITS]: no id, gap or run needs more, and a stream of zeros
-## from a broken packet must not become a long loop.
-static func _read_gamma(reader: GSNetReader) -> int:
-	var width := 0
-	while reader.read_bits(1) == 0:
-		if not reader.ok():
-			return -1
-		width += 1
-		if width > GSNetRegistry.ID_BITS:
-			return -1
-	var n := 1
-	for _i in width:
-		n = (n << 1) | reader.read_bits(1)
-	if not reader.ok():
-		return -1
-	return n - 1
-
-
 ## A snapshot part's header: the tick, and a count patched in once the entities are written.
 ## Writing the count first would mean guessing how many fit.
 func _begin_snapshot_part(tick: int) -> GSNetWriter:

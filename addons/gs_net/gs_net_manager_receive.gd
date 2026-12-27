@@ -83,11 +83,11 @@ func _admit_snapshot_tick(tick: int) -> GSResult:
 
 ## Null when all entities were applied, else the result to return.
 func _apply_snapshot_entities(reader: GSNetReader, count: int, tick: int) -> GSResult:
-	var batch: GSNetSnapshotBatch = interpolator.snapshot_batch if interpolator != null else null
+	var batch := interpolator.snapshot_batch
 	var left := count
 	while left > 0:
 		# The native batch takes every entity it holds; one it does not is the script's, below.
-		if batch != null and not reader.exhausted:
+		if not reader.exhausted:
 			left = batch.apply(interpolator, reader, left, tick)
 			if batch.predicted_waiting:
 				_queue_predicted(batch, tick)
@@ -117,8 +117,7 @@ func _apply_snapshot_entities(reader: GSNetReader, count: int, tick: int) -> GSR
 		if not applied.ok:
 			stats.note_decode_failure()
 			return applied
-		if batch != null:
-			batch.hold(interpolator, identity)
+		batch.hold(interpolator, identity)
 	return null
 
 
@@ -253,101 +252,23 @@ func _queue_predicted(batch: GSNetSnapshotBatch, tick: int) -> void:
 			_queue_reconcile(identity, tick, rows[i + 1])
 
 
-## [method _apply_unchanged_tail]'s id list and repeat batch, cleared and refilled per snapshot
-## rather than made. Packed arrays copy on write, so a callee that keeps one keeps its own.
-var _tail_ids := PackedInt32Array()
-var _tail_repeat := PackedInt64Array()
-
-
-## The unchanged list in a snapshot part's tail (see [method _write_unchanged_tail]): every id in it applied as an entity with an empty body. An id this client does not hold is skipped; there is nothing to step over. Leaves the reader at the part trailer.
+## The unchanged list in a snapshot part's tail (see [method _write_unchanged_tail]): every id in it applied as an entity with an empty body, read and applied by [method GSNetSnapshotBatch.apply_tail]. An id this client does not hold is skipped; there is nothing to step over. Leaves the reader at the part trailer.
 func _apply_unchanged_tail(reader: GSNetReader, tick: int) -> GSResult:
-	var native: GSNetSnapshotBatch = interpolator.snapshot_batch if interpolator != null else null
-	if native != null and not reader.exhausted:
-		var out := native.apply_tail(interpolator, reader, tick, UNCHANGED_TAIL_MARK, MAX_UNCHANGED_LISTED)
-		if not out.is_empty():
-			if native.predicted_waiting:
-				_queue_predicted(native, tick)
-			# What it does not hold is the script's, as is an entity with no sample to repeat.
-			_tail_ids.clear()
-			var others_end := 4 + out[3]
-			for i in range(4, others_end):
-				_tail_ids.append(out[i])
-			for i in range(others_end, out.size()):
-				_push_baseline(out[i], tick)
-			var applied := _apply_listed(tick)
-			return GSResult.success(out[1]) if applied.ok else applied
-
-	var mark := reader.read_uint(8)
-	if not reader.ok() or mark != UNCHANGED_TAIL_MARK:
-		return GSResult.fail(GSError.CODE_PARSE, "Bad snapshot tail.", "mark %d" % mark)  # perf-lint: allow string_build error path
-
-	var run_count := _read_gamma(reader)
-	if run_count < 0 or run_count > MAX_UNCHANGED_LISTED:
+	var batch := interpolator.snapshot_batch
+	var out := batch.apply_tail(interpolator, reader, tick, UNCHANGED_TAIL_MARK, MAX_UNCHANGED_LISTED)
+	if out.is_empty():
 		return GSResult.fail(GSError.CODE_PARSE, "Bad unchanged-entity list.")
-
-	# The members themselves, not locals: a local copy of a packed array would copy on write.
-	_tail_ids.clear()
-	var cursor := 0
-	for _r in run_count:
-		var gap := _read_gamma(reader)
-		var length := _read_gamma(reader) + 1
-		if gap < 0 or length < 1 or _tail_ids.size() + length > MAX_UNCHANGED_LISTED:
-			return GSResult.fail(GSError.CODE_PARSE, "Bad unchanged-entity run.")
-		var first := cursor + gap
-		if first + length > (1 << GSNetRegistry.ID_BITS):
-			return GSResult.fail(GSError.CODE_PARSE, "Unchanged-entity run out of range.")
-		for id in range(first, first + length):
-			_tail_ids.append(id)
-		cursor = first + length
-
-	# Read whole before applying any: a list that turns out truncated must change nothing.
-	return _apply_listed(tick)
-
-
-## Applies the entities of [member _tail_ids] as unchanged at [param tick]. Success with how many are listed.
-func _apply_listed(tick: int) -> GSResult:
-	var batch := config.batch_unchanged
-	_tail_repeat.clear()
-	for net_id in _tail_ids:
-		var identity := registry.get_identity(net_id)
+	if batch.predicted_waiting:
+		_queue_predicted(batch, tick)
+	# What the batch does not hold: an entity whose script reads its own state.
+	for i in range(3, out.size()):
+		var identity := registry.get_identity(out[i])
 		if identity == null:
-			continue
-		if batch and not identity.predicted:
-			# What [method _apply_entity] does for a still remote entity, minus the values it would build and push: those repeat the track's newest sample, below.
-			for behaviour in identity.behaviours:
-				behaviour.apply_unchanged(tick)
-			_tail_repeat.append(net_id)
 			continue
 		var applied := _apply_entity(identity, tick, null, identity.behaviours.size())
 		if not applied.ok:
 			return applied
-
-	if not _tail_repeat.is_empty():
-		for net_id in interpolator.push_repeat_batch(_tail_repeat, tick):
-			_push_baseline(net_id, tick)
-
-	return GSResult.success(_tail_ids.size())
-
-
-## The ordinary push of a still entity, for one with no earlier sample to repeat.
-func _push_baseline(net_id: int, tick: int) -> void:
-	var identity := registry.get_identity(net_id)
-	if identity == null:
-		return
-	var values := _interpolated_baseline(identity)
-	if not values.is_empty():
-		interpolator.push(net_id, tick, values)
-
-
-## What the server last SENT for [param identity]'s interpolated properties, as [method _apply_entity] hands the interpolator.
-func _interpolated_baseline(identity: GSNetIdentity) -> Dictionary:
-	var values := {}
-	for behaviour in identity.behaviours:
-		var baseline := behaviour._baseline
-		for declaration in behaviour.net_vars:
-			if declaration.interpolate and baseline.has(declaration.property):
-				values[declaration.property] = baseline[declaration.property]
-	return values
+	return GSResult.success(out[1])
 
 
 ## Whether the waiting reconciles are put off because the last flush was dear ([member GSNetConfig.replay_time_share]).

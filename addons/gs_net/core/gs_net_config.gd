@@ -70,15 +70,6 @@ static var native_submit_batch := true
 ## library). [code]GS_NET_SIM_CODEC=0[/code] or [code]--net-sim-codec=false[/code] turns it off.
 @export var sim_codec: bool = true
 
-## Apply a snapshot's unchanged-entity list in one pass on a client: each listed remote entity is told in its behaviours, and its interpolator track repeats
-## its newest sample ([method GSNetInterpolator.push_repeat_batch]) instead of rebuilding the same values from the behaviours and pushing them one by one. Same samples
-## either way; false is the per-entity path ([method GSNetManager._apply_entity]).
-@export var batch_unchanged: bool = true
-
-## Decode and apply a client's snapshot in one native call ([GSNetSnapshotBatch], gs-sim's [code]GSSimSnapshotBatch[/code]) for the remote entities whose work is data only; the rest go through [method GSNetManager._apply_entity].
-## Same properties, baselines, hook calls and samples either way; needs [member sim_codec] and [member sim_interp] and the library.
-@export var snapshot_batch: bool = true
-
 ## On a client, run [method GSNetBehaviour._net_state_applied] only for a behaviour whose read changed a value (one not in its baseline, of another type, or unequal), or that sets
 ## [member GSNetBehaviour.state_applied_every_snapshot]; a predicted entity's rewind always runs it. An entity the snapshot repeats unchanged costs no hook call, natively
 ## ([GSNetSnapshotBatch]) or in GDScript. Same final state for a hook that only copies the replicated values onto the game; false calls it on every snapshot, as before API 26.

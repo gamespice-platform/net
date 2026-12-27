@@ -13,17 +13,24 @@ func _test_snapshot_batches() -> void:
 	_hook_skip_parity()
 
 
+## Has the client apply every entity one by one ([method GSNetManager._apply_entity]), as it does one whose script reads its own state: the reference the batch is held to.
+func _apply_by_script(rig: QuietRig) -> void:
+	for behaviour in rig.on_fresh:
+		rig.fresh.interpolator.snapshot_batch._never[behaviour.identity.net_id] = true
+
+
 ## What one run of [method _unchanged_batch_parity] leaves behind: the interpolator's answer for each
 ## entity at a spread of ticks, and every entity's applied position.
 func _unchanged_batch_run(batch: bool) -> Dictionary:
 	const ENTITIES := 12
 	var rig := _unchanged_rig(ENTITIES)
 	var fresh := rig.fresh
-	fresh.config.batch_unchanged = batch
 	# The adaptive buffer sizes from wall-clock arrival gaps (GSNetInterpolator.note_arrival): a
 	# hitch between two deliveries on a busy box moved one run's render tick, not its tracks.
 	fresh.config.adaptive_interpolation = false
 	fresh.interpolator = GSNetInterpolator.new(fresh.config)
+	if not batch:
+		_apply_by_script(rig)
 	for i in ENTITIES:
 		rig.on_server[i].position = Vector3(1.0 + i, 0, 0)
 	rig.deliver(3)
@@ -52,7 +59,7 @@ func _unchanged_batch_run(batch: bool) -> Dictionary:
 
 
 ## [b]Repeating an unchanged entity's newest sample is the same as pushing it again.[/b]
-## [member GSNetConfig.batch_unchanged] on and off: the same samples, positions and hook ticks.
+## The batch, and every entity one by one: the same samples, positions and hook ticks.
 func _unchanged_batch_parity() -> void:
 	var reference := _unchanged_batch_run(false)
 	var got := _unchanged_batch_run(true)
@@ -66,13 +73,14 @@ func _snapshot_batch_run(batch: bool, teleport := 0.0) -> Dictionary:
 	const ENTITIES := 12
 	var rig := _unchanged_rig(ENTITIES)
 	var fresh := rig.fresh
-	fresh.config.snapshot_batch = batch
 	fresh.config.teleport_distance = teleport
 	fresh.config.teleport_property = &"position"
 	# The adaptive buffer sizes from wall-clock arrival gaps (GSNetInterpolator.note_arrival): a
 	# hitch between two deliveries on a busy box moved one run's render tick, not its tracks.
 	fresh.config.adaptive_interpolation = false
 	fresh.interpolator = GSNetInterpolator.new(fresh.config)
+	if not batch:
+		_apply_by_script(rig)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	var tick := 3
@@ -119,7 +127,7 @@ func _snapshot_batch_run(batch: bool, teleport := 0.0) -> Dictionary:
 
 
 ## [b]Decoding a whole snapshot in one native call changes nothing.[/b]
-## [member GSNetConfig.snapshot_batch] on and off over random snapshots: the same samples,
+## The batch, and every entity one by one, over random snapshots: the same samples,
 ## positions, baselines, tracks and hook ticks, the batch holding every entity by the end.
 func _snapshot_batch_parity() -> void:
 	var reference := _snapshot_batch_run(false)
@@ -157,9 +165,10 @@ func _hook_skip_run(skip: bool, batch: bool, every: bool) -> Dictionary:
 	var rig := _unchanged_rig(ENTITIES)
 	var fresh := rig.fresh
 	fresh.config.skip_unchanged_state_applied = skip
-	fresh.config.snapshot_batch = batch
 	fresh.config.adaptive_interpolation = false
 	fresh.interpolator = GSNetInterpolator.new(fresh.config)
+	if not batch:
+		_apply_by_script(rig)
 	for behaviour in rig.on_fresh:
 		# A game's hook: copy the replicated values into a simulation of its own.
 		behaviour.state_applied_every_snapshot = every

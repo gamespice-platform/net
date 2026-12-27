@@ -15,7 +15,7 @@ static var native_enabled := true
 static var native_tracks_only := true
 
 var config: GSNetConfig
-## The whole-snapshot decode ([GSNetSnapshotBatch]), or null with [member GSNetConfig.snapshot_batch] off.
+## The whole-snapshot decode ([GSNetSnapshotBatch]).
 var snapshot_batch: GSNetSnapshotBatch = null
 
 var _native: Object = null
@@ -40,7 +40,7 @@ func _init(p_config: GSNetConfig) -> void:
 	_native.set_settled_skip(config.skip_settled_interp)
 	_native.set_lean(config.lean_interp)
 	_match_config()
-	snapshot_batch = GSNetSnapshotBatch.create(config, self)
+	snapshot_batch = GSNetSnapshotBatch.create(config)
 
 
 ## Tells the library of the settings it reads, when one changed. Once per snapshot and frame.

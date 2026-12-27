@@ -199,6 +199,25 @@ func _unchanged_relevance(rig: QuietRig) -> void:
 		(mark & 0xF) >= (mark >> 4) + 1)
 
 
+## The reader's half of [method GSNetManager._write_gamma] (gs-sim reads it for the client). -1, with the reader failed or not, for a width
+## past [constant GSNetRegistry.ID_BITS]: no id, gap or run needs more, and a stream of zeros
+## from a broken packet must not become a long loop.
+static func _read_gamma(reader: GSNetReader) -> int:
+	var width := 0
+	while reader.read_bits(1) == 0:
+		if not reader.ok():
+			return -1
+		width += 1
+		if width > GSNetRegistry.ID_BITS:
+			return -1
+	var n := 1
+	for _i in width:
+		n = (n << 1) | reader.read_bits(1)
+	if not reader.ok():
+		return -1
+	return n - 1
+
+
 func _unchanged_codec(rig: QuietRig) -> void:
 	var on_fresh := rig.on_fresh
 	var fresh := rig.fresh
@@ -213,11 +232,11 @@ func _unchanged_codec(rig: QuietRig) -> void:
 		var r := w.to_reader()
 		var got: Array = []
 		var _m := r.read_uint(8)
-		var count := GSNetManager._read_gamma(r)
+		var count := _read_gamma(r)
 		var cursor := 0
 		for _k in count:
-			var first := cursor + GSNetManager._read_gamma(r)
-			var length := GSNetManager._read_gamma(r) + 1
+			var first := cursor + _read_gamma(r)
+			var length := _read_gamma(r) + 1
 			for id in range(first, first + length):
 				got.append(id)
 			cursor = first + length
