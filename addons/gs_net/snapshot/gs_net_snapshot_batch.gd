@@ -51,7 +51,7 @@ func apply(interpolator: GSNetInterpolator, reader: GSNetReader, left: int, tick
 	if out.size() < 2 or out[1] >= left:
 		return left
 	reader._bit_pos = out[0]
-	predicted_waiting = out[2] > 0
+	predicted_waiting = out.size() > 2 and out[2] > 0
 	return out[1]
 
 
