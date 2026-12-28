@@ -24,51 +24,27 @@ func encode_ack() -> PackedByteArray:
 ## unreliable and carry only what changed; acknowledgements let the server re-send what a dropped
 ## packet lost.
 func receive_ack(peer_id: int, tick: int) -> GSResult:
-	if not is_server:
-		return GSResult.fail(
-			GSError.CODE_FORBIDDEN, "Only a server receives acknowledgements."
-		)
+	# The whole ack, rings and ledger queue included, is GSSimNetReceive.ack.
+	var taken: Variant = _receive.call(&"ack", self, peer_id, tick, _acked_ring_size())  # perf-lint: allow dynamic_call one call an ack
+	if taken is Array:
+		var codes := {"forbidden": GSError.CODE_FORBIDDEN, "state": GSError.CODE_STATE, "invalid": GSError.CODE_INVALID}
+		return GSResult.fail(codes[taken[0]], taken[1], taken[2])
+	return GSResult.success(taken)
 
-	if not _acks.has(peer_id):
-		return GSResult.fail(
-			GSError.CODE_STATE, "No such peer.", "peer %d" % peer_id
-		)
 
-	# The tick comes from a client: one past the newest sent would confirm state never sent. A stale
-	# (lower) ack is not refused; reordering makes it normal, and it is ignored below.
-	if tick < 0 or tick > _last_snapshot_tick:
-		return GSResult.fail(
-			GSError.CODE_INVALID,
-			"Acknowledged a snapshot that was never sent.",
-			"peer %d claimed tick %d; the newest is %d"
-				% [peer_id, tick, _last_snapshot_tick]
-		)
-
-	if not bool(_ack_wired.get(peer_id, false)):
-		_ack_wired[peer_id] = true
-		# Sends that aged out before this first ack were assumed delivered, which a client
-		# still loading is not: it skips snapshots naming entities it has not been told of.
-		# Start over once, so state that never changes again (health, alive) is re-sent.
-		var window := config.ack_window_snapshots * config.ticks_per_snapshot()
-		if _last_snapshot_tick - int(_peer_added_tick.get(peer_id, 0)) > window:
-			for identity in registry.all():
-				for behaviour in identity.behaviours:
-					behaviour.forget_peer(peer_id)
-		GSLog.debug(
-			CHANNEL,
-			"peer is acknowledging snapshots; lost state will be re-sent",
-			{"peer": peer_id}
-		)
-
-	if tick > int(_acks.get(peer_id, 0)):
-		_acks[peer_id] = tick
-	_note_acked(peer_id, tick)
-	if _ledger_live:
-		_ledger_acks.append(peer_id)
-		_ledger_acks.append(tick)
-		_ledger_acks.append(_acked_ring_size())
-
-	return GSResult.success(int(_acks[peer_id]))
+## Once per peer, on its first ack; [param window] is the ack window in ticks. Sends that aged out before it were
+## assumed delivered, which a client still loading is not: it skips snapshots naming entities it has not been told of.
+## Starts over once, so state that never changes again (health, alive) is re-sent.
+func _first_ack(peer_id: int, window: int) -> void:
+	if _last_snapshot_tick - int(_peer_added_tick.get(peer_id, 0)) > window:
+		for identity in registry.all():
+			for behaviour in identity.behaviours:
+				behaviour.forget_peer(peer_id)
+	GSLog.debug(
+		CHANNEL,
+		"peer is acknowledging snapshots; lost state will be re-sent",
+		{"peer": peer_id}
+	)
 
 
 ## Decodes an acknowledgement produced by [method encode_ack]. Server side.

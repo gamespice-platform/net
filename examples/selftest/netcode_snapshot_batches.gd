@@ -13,7 +13,7 @@ func _test_snapshot_batches() -> void:
 	_hook_skip_parity()
 
 
-## Has the client apply every entity one by one ([method GSNetManager._apply_entity]), as it does one whose script reads its own state: the reference the batch is held to.
+## Has the client apply every entity one by one (GSSimNetReceive), as it does one whose script reads its own state: the reference the batch is held to.
 func _apply_by_script(rig: QuietRig) -> void:
 	for behaviour in rig.on_fresh:
 		rig.fresh.interpolator.snapshot_batch._never[behaviour.identity.net_id] = true

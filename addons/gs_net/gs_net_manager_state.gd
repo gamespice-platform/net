@@ -152,6 +152,9 @@ var _reconcile_spare: Dictionary[int, Array] = {}
 ## gs-sim's loops over the peers' inputs, the entities and the waiting reconciles. A game's hooks run from inside them.
 var _roster: Object = ClassDB.instantiate(&"GSSimNetServerTick")
 
+## Acks and the snapshot's way in (gs-sim).
+var _receive: Object = ClassDB.instantiate(&"GSSimNetReceive")
+
 ## Reconciliations a flush saved by keeping only the newest snapshot's, for [method describe].
 var _reconciles_coalesced: int = 0
 
@@ -295,14 +298,3 @@ func acked_ring(peer_id: int) -> PackedInt64Array:
 ## synced, so its slot cannot have been reused by a newer ack. Follows the config live.
 func _acked_ring_size() -> int:
 	return 2 * config.ack_window_snapshots * config.ticks_per_snapshot()
-
-
-func _note_acked(peer_id: int, tick: int) -> void:
-	var size := _acked_ring_size()
-	var ring: PackedInt64Array = _acked_rings.get(peer_id, PackedInt64Array())
-	if ring.size() != size:
-		ring = PackedInt64Array()
-		ring.resize(size)
-		ring.fill(-1)
-	ring[tick % size] = tick
-	_acked_rings[peer_id] = ring

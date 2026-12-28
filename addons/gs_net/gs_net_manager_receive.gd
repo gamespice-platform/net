@@ -30,11 +30,11 @@ func _receive_snapshot(payload: PackedByteArray) -> GSResult:
 	if walked != null:
 		return walked
 
-	var trailer := _read_snapshot_trailer(reader, tick)
-	if not trailer.ok:
-		return trailer
-	var part: int = trailer.value.x
-	var total: int = trailer.value.y
+	var trailer: Variant = _receive.call(&"trailer", self, reader, tick)  # perf-lint: allow dynamic_call one call a snapshot
+	if not trailer is Vector2i:
+		return _failed_read(trailer)
+	var part: int = trailer.x
+	var total: int = trailer.y
 
 	_receiving_total = total
 	_receiving_mask |= 1 << part
@@ -48,211 +48,38 @@ func _receive_snapshot(payload: PackedByteArray) -> GSResult:
 	return GSResult.success(tick)
 
 
-## Null to read on, else the result to return (superseded or repeated).
+## Null to read on, else the result to return (superseded or repeated): GSSimNetReceive.admit.
 func _admit_snapshot_tick(tick: int) -> GSResult:
-	# Every time: a client adopts the server's tick rate after it started.
-	stats.snapshot_interval_ticks = config.ticks_per_snapshot()
-
-	# Once per tick, not per part. See [member _seen_ticks].
-	if not _seen_ticks.has(tick):
-		_seen_ticks.append(tick)
-		if _seen_ticks.size() > SEEN_TICKS_KEPT:
-			_seen_ticks.pop_front()
-		stats.note_snapshot(tick)
-
-	if tick < _receiving_tick:
-		# Superseded: applying it would overwrite newer state, and its arrival time would read
-		# as a sudden lead. A late part of an older tick is dropped too and re-sent unacked.
-		return GSResult.success(_applied_snapshot_tick)
-
-	if tick == _receiving_tick and _applied_snapshot_tick == tick:
-		# Every part is in: a repeat. (A repeat of one part while another is missing is applied
-		# again, writing the same values; it is not told apart until its trailer is read.)
-		return GSResult.success(_applied_snapshot_tick)
-
-	if tick > _receiving_tick:
-		_receiving_tick = tick
-		_receiving_mask = 0
-		_receiving_total = 0
-		# The first part to arrive is the snapshot's arrival, for timing.
-		interpolator.note_arrival()
-		clock.sync_from_server(tick, stats.rtt_percentile(0.5))
-		interpolator.note_lateness(tick, clock.received_tick())
-	return null
+	var applied: Variant = _receive.call(&"admit", self, tick)  # perf-lint: allow dynamic_call one call a snapshot
+	return null if applied == null else GSResult.success(applied)
 
 
-## Null when all entities were applied, else the result to return.
+## Null when all entities were applied, else the result to return. Those the native batch does not hold are read
+## in GSSimNetReceive.entities.
 func _apply_snapshot_entities(reader: GSNetReader, count: int, tick: int) -> GSResult:
-	var batch := interpolator.snapshot_batch
-	var left := count
-	while left > 0:
-		# The native batch takes every entity it holds; one it does not is the script's, below.
-		if not reader.exhausted:
-			left = batch.apply(interpolator, reader, left, tick)
-			if batch.predicted_waiting:
-				_roster.queue_reconciles(self, batch.take_predicted(), tick)
-			if left == 0:
-				break
-		left -= 1
-
-		var net_id := reader.read_uint(GSNetRegistry.ID_BITS)
-		var behaviour_count := reader.read_uint(6)
-
-		if not reader.ok():
-			stats.note_decode_failure()
-			return GSResult.fail(GSError.CODE_PARSE, "Truncated snapshot entry.")
-
-		var identity := registry.get_identity(net_id)
-
-		if identity == null:
-			# Not spawned yet or already despawned, both normal in flight; the body cannot
-			# be skipped without its declarations.
-			if not registry.was_recently_removed(net_id):
-				GSLog.debug(
-					CHANNEL, "state for an unknown entity", {"net_id": net_id}
-				)
-			return GSResult.success(tick)
-
-		var applied := _apply_entity(identity, tick, reader, behaviour_count)
-		if not applied.ok:
-			stats.note_decode_failure()
-			return applied
-		batch.hold(interpolator, identity)
-	return null
+	var walked: Variant = _receive.call(&"entities", self, reader, count, tick, GSNetRegistry.ID_BITS)  # perf-lint: allow dynamic_call one call a snapshot
+	if walked == null:
+		return null
+	if walked is bool:
+		return GSResult.success(tick)
+	return _failed_read(walked)
 
 
-## Success with Vector2i(part, total).
-func _read_snapshot_trailer(reader: GSNetReader, tick: int) -> GSResult:
-	# Only a split snapshot or one with an unchanged list has a tail (see [method _send_to_peer]).
-	var part := 0
-	var total := 1
-	if reader.bits_remaining() >= UNCHANGED_TAIL_MIN_BITS:
-		var listed := _apply_unchanged_tail(reader, tick)
-		if not listed.ok:
-			stats.note_decode_failure()
-			return listed
-		part = reader.read_uint(4)
-		total = reader.read_uint(4) + 1
-		if not reader.ok() or part >= total:
-			stats.note_decode_failure()
-			return GSResult.fail(
-				GSError.CODE_PARSE, "Bad snapshot part trailer.",
-				"part %d of %d" % [part, total]  # perf-lint: allow string_build error path
-			)
-		# After the trailer: padding, or the input lead ([method GSNetClock.note_input_lead]).
-		if reader.bits_remaining() >= INPUT_LEAD_BITS:
-			var arrival := reader.read_int(INPUT_LEAD_FIELD_BITS)
-			var input_tick := tick + reader.read_int(INPUT_LEAD_FIELD_BITS)
-			if reader.ok():
-				clock.note_input_lead(input_tick, arrival)
-	elif reader.bits_remaining() >= SNAPSHOT_PART_TRAILER_BITS:
-		part = reader.read_uint(4)
-		total = reader.read_uint(4) + 1
-		if not reader.ok() or total < 2 or part >= total:
-			stats.note_decode_failure()
-			return GSResult.fail(
-				GSError.CODE_PARSE, "Bad snapshot part trailer.",
-				"part %d of %d" % [part, total]  # perf-lint: allow string_build error path
-			)
-	return GSResult.success(Vector2i(part, total))
+func _note_unknown_entity(net_id: int) -> void:
+	GSLog.debug(CHANNEL, "state for an unknown entity", {"net_id": net_id})
 
 
-## One entity of a snapshot, client side: its body read from [param reader], or, with a null reader, an entity listed as unchanged and applied as an empty body would be ([method GSNetBehaviour.apply_unchanged]).
-##
-## Either way the predictor or interpolator hears of it at this tick, so a still entity's rewind and interpolation samples match.
-func _apply_entity(
-	identity: GSNetIdentity, tick: int, reader: GSNetReader, behaviour_count: int
-) -> GSResult:
-	var values := {}
-
-	for b in range(behaviour_count):
-		if b >= identity.behaviours.size():
-			return GSResult.fail(
-				GSError.CODE_VERSION,
-				"Behaviour count mismatch.",
-				"entity %d: sent %d, local has %d"
-					% [identity.net_id, behaviour_count, identity.behaviours.size()]
-			)
-
-		var behaviour := identity.behaviours[b]
-
-		# A predicted entity's state goes to reconciliation rather than being applied: applying it would
-		# undo everything predicted since.
-		if identity.predicted:
-			# Deferred, the prediction stays in the properties until the flush: reading
-			# writes the server's (older) state into them, and anything drawn or ticked
-			# before the flush would otherwise see the entity a round trip back.
-			var held := {}
-			if config.reconcile_once_per_frame:
-				for declaration in behaviour.net_vars:
-					# The client never computes a server-driven value: the server's is the newest there is.
-					if declaration.client_predicts:
-						held[declaration.property] = behaviour._net_read_property(declaration.property)
-			var applied: GSResult = GSResult.success(0)
-			if reader == null:
-				behaviour.apply_unchanged(tick, true)
-			else:
-				applied = behaviour.read_state(reader, tick, true)
-			if not applied.ok:
-				return applied
-			behaviour._authoritative_into(values)
-			for property: StringName in held:
-				behaviour._net_write_property(property, held[property])
-		else:
-			var applied2: GSResult = GSResult.success(0)
-			if reader == null:
-				behaviour.apply_unchanged(tick)
-			else:
-				applied2 = behaviour.read_state(reader, tick)
-			if not applied2.ok:
-				return applied2
-
-			# What the server last SENT, not what the property holds: an interpolated property holds the interpolator's blend, which handed back
-			# as the server's word freezes the entity part of the way (history.md #17, #18). Straight from the baseline
-			# ([method GSNetBehaviour.received_values] without the dictionary it builds per entity per snapshot).
-			var baseline := behaviour._baseline
-			for declaration in behaviour.net_vars:
-				if declaration.interpolate and baseline.has(declaration.property):
-					values[declaration.property] = baseline[declaration.property]
-
-	if identity.predicted:
-		if config.reconcile_once_per_frame:
-			_roster.queue_reconcile(self, identity, tick, values)
-		else:
-			_roster.reconcile(self, identity, tick, values)
-	elif not values.is_empty():
-		interpolator.push(identity.net_id, tick, values)
-
-	return GSResult.success(tick)
-
-
-## The unchanged list in a snapshot part's tail (see [method _write_unchanged_tail]): every id in it applied as an entity with an empty body, read and applied by [method GSNetSnapshotBatch.apply_tail]. An id this client does not hold is skipped; there is nothing to step over. Leaves the reader at the part trailer.
-func _apply_unchanged_tail(reader: GSNetReader, tick: int) -> GSResult:
-	var batch := interpolator.snapshot_batch
-	var out := batch.apply_tail(interpolator, reader, tick, UNCHANGED_TAIL_MARK, MAX_UNCHANGED_LISTED)
-	if out.is_empty():
-		return GSResult.fail(GSError.CODE_PARSE, "Bad unchanged-entity list.")
-	if batch.predicted_waiting:
-		_roster.queue_reconciles(self, batch.take_predicted(), tick)
-	# What the batch does not hold: an entity whose script reads its own state.
-	for i in range(3, out.size()):
-		var identity := registry.get_identity(out[i])
-		if identity == null:
-			continue
-		var applied := _apply_entity(identity, tick, null, identity.behaviours.size())
-		if not applied.ok:
-			return applied
-	return GSResult.success(out[1])
+## A failure from GSSimNetReceive: a behaviour's own result, or [code][version mismatch, message, detail][/code].
+func _failed_read(failed: Variant) -> GSResult:
+	stats.note_decode_failure()
+	if failed is GSResult:
+		return failed
+	return GSResult.fail(GSError.CODE_VERSION if failed[0] else GSError.CODE_PARSE, failed[1], failed[2])
 
 
 ## Whether the waiting reconciles are put off because the last flush was dear ([member GSNetConfig.replay_time_share]).
 func _replays_held() -> bool:
-	if _replay_due_usec == 0:
-		return false
-	if Time.get_ticks_usec() >= _replay_due_usec:
-		_replay_due_usec = 0
-		return false
-	return true
+	return _receive.call(&"replays_held", self)  # perf-lint: allow dynamic_call one call a frame
 
 
 ## Keeps the waiting reconciles for a later flush. Reading a snapshot ran [code]_net_state_applied[/code] with the
@@ -264,8 +91,4 @@ func _hold_reconciles() -> void:
 
 ## Sets when the next flush may run from what this one cost.
 func _note_flush_cost(spent_usec: int) -> void:
-	var share := config.replay_time_share
-	if share <= 0.0 or share >= 1.0 or spent_usec < REPLAY_FREE_USEC:
-		return
-	var wait := int(float(spent_usec) * (1.0 - share) / share)
-	_replay_due_usec = Time.get_ticks_usec() + mini(wait, REPLAY_HOLD_MAX_USEC)
+	_receive.call(&"note_flush_cost", self, spent_usec, REPLAY_FREE_USEC, REPLAY_HOLD_MAX_USEC)  # perf-lint: allow dynamic_call one call a flush

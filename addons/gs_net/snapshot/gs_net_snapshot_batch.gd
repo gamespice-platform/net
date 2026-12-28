@@ -1,6 +1,6 @@
 class_name GSNetSnapshotBatch
 extends RefCounted
-## GameSpice Sim's native snapshot batch ([code]GSSimSnapshotBatch[/code]): a client's whole-snapshot decode and push in one call, for remote entities whose per-entity work is data only. It does what [method GSNetManager._apply_entity] does for a remote one: decodes each behaviour's state into its properties and [code]_baseline[/code], calls [code]_net_state_applied[/code] (only where a value changed, with [member GSNetConfig.skip_unchanged_state_applied]), and pushes the interpolated values to [code]GSSimInterpolator[/code].
+## GameSpice Sim's native snapshot batch ([code]GSSimSnapshotBatch[/code]): a client's whole-snapshot decode and push in one call, for remote entities whose per-entity work is data only. It does what GSSimNetReceive does for a remote one: decodes each behaviour's state into its properties and [code]_baseline[/code], calls [code]_net_state_applied[/code] (only where a value changed, with [member GSNetConfig.skip_unchanged_state_applied]), and pushes the interpolated values to [code]GSSimInterpolator[/code].
 ## A predicted entity is held too with [member GSNetConfig.reconcile_once_per_frame] (API 44): its state is read under the prediction and the server's values wait in [method take_predicted] for the reconcile. [method apply_tail] does a part's list of unchanged entities the same way.
 ## An entity it does not hold (not seen yet, or with a change handler, a script-read declaration or [member GSNetBehaviour.batch_writes] off) and any body it cannot decode the script's way is left to the script, so errors, logs and counters stay the script's. Required, like the interpolator that makes it. docs/native.md.
 
@@ -68,7 +68,7 @@ func _match_config(config: GSNetConfig) -> void:
 		_native.set_apply_predicted(_predicts_on)
 
 
-## Applies the unchanged list at [param reader] (the tail of a snapshot part) at [param tick] to every entity held here, the reader left after the list: [method GSNetManager._apply_unchanged_tail] in one call.
+## Applies the unchanged list at [param reader] (the tail of a snapshot part) at [param tick] to every entity held here, the reader left after the list: the unchanged list in one call.
 ## Returns [code][bit position, ids listed, predicted entities waiting, then the ids not held][/code], the last for the script to apply. Empty, the reader untouched: a bad list.
 func apply_tail(interpolator: GSNetInterpolator, reader: GSNetReader, tick: int, mark: int, max_listed: int) -> PackedInt64Array:
 	predicted_waiting = false
