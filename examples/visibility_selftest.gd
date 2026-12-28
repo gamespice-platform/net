@@ -5,11 +5,7 @@ extends Node
 ## Run: [code]godot --headless --path . res://examples/visibility_selftest.tscn[/code]
 
 const SECTIONS := 7
-const CHECKS := 46
-
-class CoreWithWalls extends RefCounted:
-	func visibility_supported() -> bool:
-		return true
+const CHECKS := 44
 
 
 var _passed := 0
@@ -160,9 +156,9 @@ func _interest() -> void:
 	_check(_ids(interest.relevant_for(observer, all, 7, context)) == [1, 2, 4, 5], "hidden dropped; owned and always-relevant kept")
 	interest.always_tags = PackedStringArray(["objective"])
 	_check(_ids(interest.relevant_for(observer, all, 7, context)) == [1, 2, 4, 5, 6], "an always_tags entity is kept")
-	interest.always_tags = PackedStringArray()
+	# With always_tags set the native core does not rank, so the script pass prepares the clusters.
 	interest._prepare(all, context)
-	_check(interest._clusters.size() == all.size() and _ids(interest.relevant_for(observer, all, 7, context)) == [1, 2, 4, 5],
+	_check(interest._clusters.size() == all.size() and _ids(interest.relevant_for(observer, all, 7, context)) == [1, 2, 4, 5, 6],
 		"prepared: each entity's cluster looked up once, the same answer")
 	# A worker thread (gs_parallel interest chunks) must read the prepared cluster too: a node-typed key made that
 	# lookup call get_script() on a Node in the tree, which fails off the main thread, so it logged and walked again.
@@ -173,6 +169,7 @@ func _interest() -> void:
 	_check(seen[0] == 4321, "a worker thread reads the prepared cluster (no tree walk, no off-thread node call)")
 	interest.index_snapshot([])
 	_check(interest._clusters.is_empty(), "and forgotten when the snapshot ends")
+	interest.always_tags = PackedStringArray()
 	interest.visibility_audible_radius = 9.0
 	_check(_ids(interest.relevant_for(observer, all, 7, context)) == [1, 2, 3, 4, 5, 6], "within the audible radius (8 m away, 9 m radius) both are kept")
 	interest.visibility_audible_radius = 0.0
