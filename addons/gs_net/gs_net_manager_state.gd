@@ -4,7 +4,7 @@ extends Node
 ## State and constants of [GSNetManager], in a base so the snapshot code can sit in files of
 ## their own. Nothing here is used on its own.
 
-static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue")
+static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class_exists(&"GSSimNetGlue") else null
 
 const CHANNEL := "net"
 const SERVICE := &"gs_net_manager"

@@ -4,7 +4,7 @@ extends RefCounted
 ## The net-id table: which entities exist, and how to find one. Ids are allocated by the authority and
 ## never reused within a session.
 
-static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue")
+static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class_exists(&"GSSimNetGlue") else null
 
 const CHANNEL := "net.registry"
 
@@ -30,7 +30,7 @@ var _all_dirty := true
 var _changes := 0
 
 ## gs-sim's walk over a list for freed members.
-static var _roster: Object = ClassDB.instantiate(&"GSSimNetServerTick")
+static var _roster: Object = ClassDB.instantiate(&"GSSimNetServerTick") if ClassDB.class_exists(&"GSSimNetServerTick") else null
 
 const _Statics := preload("gs_net_behaviour_statics.gd")
 ## [method predicted]'s list, and the [member _changes] and predicted version it was built at.

@@ -4,7 +4,7 @@ extends RefCounted
 ## in Rust, the whole loop over a behaviour's declarations. A value only a [GSNetVar] codec converts (custom, string, unusual type) comes back
 ## through [method GSNetVar.read] and [method GSNetVar.write]. docs/native.md.
 
-static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue")
+static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class_exists(&"GSSimNetGlue") else null
 
 const CLASS := &"GSSimSnapshotCodec"
 

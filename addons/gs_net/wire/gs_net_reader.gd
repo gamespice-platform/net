@@ -7,7 +7,7 @@ extends RefCounted
 
 ## The kinds of a [method read_fields] row, [code](kind, bits, min, max)[/code]: each is read by the method named here, and what a kind does
 ## not use is 0. The numbers are gs-sim's [code]fields.rs[/code]; append only.
-static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue")
+static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class_exists(&"GSSimNetGlue") else null
 
 enum Field {
 	UINT, ## [method read_uint] of bits.

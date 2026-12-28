@@ -3,7 +3,7 @@ extends "gs_net_clock_timing.gd"
 ## The half of [GSNetClock] that hands a clock to GameSpice Sim's [code]GSSimNetClock[/code], which it needs: one call an
 ## [method GSNetClock.advance], a snapshot or a lead report. The numbers come back into the members the reads use. docs/native.md.
 
-static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue")
+static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class_exists(&"GSSimNetGlue") else null
 
 const NATIVE_CLASS := &"GSSimNetClock"
 

@@ -8,7 +8,7 @@ extends RefCounted
 ## The remembered ticks, the comparison with the server, the rewind, the replay, the corrections being eased and the counters are
 ## gs-sim's [code]GSSimPredictor[/code]; it calls the behaviours' script hooks. docs/native.md.
 
-static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue")
+static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class_exists(&"GSSimNetGlue") else null
 
 const CHANNEL := "net.predict"
 const _Statics := preload("../replication/gs_net_behaviour_statics.gd")

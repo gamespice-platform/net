@@ -11,7 +11,7 @@ const MAX_BYTES := 1 << 22
 ## [method write_bits] queues [code](value, bits)[/code] and one call to gs-sim's [code]GSSimNetBits[/code] packs the queue when the bytes are
 ## read (docs/native.md).
 const NATIVE_CLASS := &"GSSimNetBits"
-static var _packer: Object = ClassDB.instantiate(NATIVE_CLASS)
+static var _packer: Object = ClassDB.instantiate(NATIVE_CLASS) if ClassDB.class_exists(NATIVE_CLASS) else null
 
 var _bytes: PackedByteArray = PackedByteArray()
 var _bit_pos: int = 0

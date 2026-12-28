@@ -252,7 +252,7 @@ class Buffer extends RefCounted:
 	var mirror: Object = null
 
 	## gs-sim's queue over this buffer's own members: the order, the late and the double, the arrival lead.
-	static var _queue: Object = ClassDB.instantiate(&"GSSimNetServerTick")
+	static var _queue: Object = ClassDB.instantiate(&"GSSimNetServerTick") if ClassDB.class_exists(&"GSSimNetServerTick") else null
 
 	func _init(p_capacity: int = 120) -> void:
 		capacity = p_capacity

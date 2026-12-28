@@ -5,7 +5,7 @@ extends RefCounted
 ## games touch first.[/b] Register your own message classes and they are batched, prioritised,
 ## direction-checked and dispatched exactly like the built-in ones.
 
-static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue")
+static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class_exists(&"GSSimNetGlue") else null
 
 const CHANNEL := "net.msg"
 
