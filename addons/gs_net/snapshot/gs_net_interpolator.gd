@@ -142,6 +142,11 @@ func _log_moved() -> void:
 	GSLog.debug(CHANNEL, "the interpolation buffer moved", describe())
 
 
+## Sets the drawn and the target delay, in snapshots: a harness starting from a known buffer.
+func hold_delay(snapshots: float) -> void:
+	_native.buffer_hold(snapshots)
+
+
 ## Moves the drawn buffer toward its target by at most a fifth of the time that passed. [method draw_frame] does it too.
 func advance(elapsed_sec: float) -> void:
 	_match_config()

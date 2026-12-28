@@ -186,6 +186,19 @@ func correction_rate() -> float:
 	return float(_native.corrections()) / float(replays) if replays > 0 else 0.0
 
 
+## Reconciliations that replayed, corrections applied and snaps since the start.
+func replays() -> int:
+	return _native.replays()
+
+
+func corrections() -> int:
+	return _native.corrections()
+
+
+func snaps() -> int:
+	return _native.snaps()
+
+
 ## The counters, for a debug overlay or a log.
 func describe() -> Dictionary:  # perf-lint: allow untyped_array a report
 	var s: Dictionary = _native.stats()  # perf-lint: allow untyped_array a report
