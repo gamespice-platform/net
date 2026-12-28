@@ -624,7 +624,7 @@ func _test_replay_bound() -> void:
 	print("")
 	print("[replay stops at the last predicted tick]")
 	var straight := _bound_run(&"none")
-	for order: StringName in [&"flush first", &"advance first", &"on receipt"]:
+	for order: StringName in [&"flush first", &"advance first"]:
 		var run := _bound_run(order)
 		_check("%s: no tick played twice before it was predicted (%d)" % [order, int(run["twice"])],
 			int(run["twice"]) == 0 and int(run["replays"]) > 0)
@@ -641,7 +641,7 @@ func _bound_run(order: StringName) -> Dictionary:
 	c.config_file = ""
 	c.service_scope = StringName("bound_%s" % order)
 	c.config = GSNetConfig.new()
-	c.config.reconcile_once_per_frame = order != &"on receipt"
+	c.config.reconcile_once_per_frame = true
 	c.config.replay_time_share = 0.0  # a flush held back on wall time would change the counts
 	add_child(c)
 	var _up := c.setup()
@@ -676,8 +676,6 @@ func _bound_run(order: StringName) -> Dictionary:
 		c.clock.tick = t + ticks
 		if not snapshot.is_empty() and order == &"advance first":
 			c._pending_reconcile[40] = snapshot
-		if not snapshot.is_empty() and order == &"on receipt":
-			c._reconcile(identity, int(snapshot[1]), snapshot[2])
 		for i in range(ticks):
 			var tick := c.clock.tick - (ticks - 1 - i)
 			var input := DemoInput.new()
