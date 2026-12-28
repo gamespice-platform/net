@@ -14,6 +14,10 @@ var identity: Node = null
 ## Comparing ticks cannot tell them apart after the clock snaps backwards, so the predictor sets this.
 var net_replaying: bool = false
 
+## GameSpice Sim's [code]GSSimNetPlayerWork[/code] for this behaviour, or null. While set, the server tick and the predictor
+## run it instead of calling [method _net_apply_input] and [method _net_simulate]. Set it with [method GSNetBehaviour.use_net_work].
+var net_work: Object = null
+
 ## Declared properties, in registration order.
 var net_vars: Array[GSNetVar] = []
 
