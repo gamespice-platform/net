@@ -7,6 +7,8 @@
 # Consumers copy both addons into their own project.
 /addons/gs_core
 /addons/gs_profile
+# gs-sim: the native library this addon calls (built by its ci/install.sh).
+/addons/gs_sim
 
 # Exports
 build/
