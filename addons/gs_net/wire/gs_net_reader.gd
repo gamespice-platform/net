@@ -7,6 +7,8 @@ extends RefCounted
 
 ## The kinds of a [method read_fields] row, [code](kind, bits, min, max)[/code]: each is read by the method named here, and what a kind does
 ## not use is 0. The numbers are gs-sim's [code]fields.rs[/code]; append only.
+static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue")
+
 enum Field {
 	UINT, ## [method read_uint] of bits.
 	BOOL, ## [method read_bool].
@@ -384,21 +386,9 @@ func ok() -> bool:
 ## A whole message body read by its layout in one native call: [param layout] is rows of [code](kind, bits, min, max)[/code] ([enum Field]) and
 ## [param names] has one name per row (empty: read, not kept). The fields by name, plus [code]ok[/code]; when that is false the rest is not to be
 ## trusted and may be missing. Keep both as constants of the message.
+# native-twin: GSSimNetGlue.read_fields
 func read_fields(layout: PackedFloat64Array, names: PackedStringArray) -> Dictionary:  # perf-lint: allow untyped_array fields of mixed types
-	if exhausted:
-		return {"ok": false}
-	if _unpacker == null:
-		_unpacker = ClassDB.instantiate(&"GSSimNetBits")
-	# One call per message in place of one per field.
-	var read := _unpacker.call(&"unpack", _bytes, _bit_pos, _end_bits, layout, names) as Dictionary  # perf-lint: allow dynamic_call
-	if read.is_empty():
-		push_error("GSNetReader.read_fields: gs-sim does not know this layout (%d rows, %d names)" % [layout.size() >> 2, names.size()])
-		exhausted = true
-		return {"ok": false}
-	_bit_pos = read["bit_pos"]
-	read.erase("bit_pos")
-	exhausted = not read["ok"]
-	return read
+	return _glue.read_fields(self, layout, names)
 
 
 static func _mask(bits: int) -> int:

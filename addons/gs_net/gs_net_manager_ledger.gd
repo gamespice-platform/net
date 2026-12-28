@@ -29,28 +29,9 @@ func _ledger_drop(peer_id: int) -> void:
 
 
 ## Every due peer of an open snapshot queued, built and sent. Returns how many.
+# native-twin: GSSimNetGlue.send_ledger
 func _send_ledger(core: Object, phase: int, period: int, context: Dictionary) -> int:  # perf-lint: allow untyped_array the interest strategy's own mixed context
-	var started := Time.get_ticks_usec()
-	var version := messages.peers_version
-	var peers := PackedInt64Array(_peers)
-	var loads: Array = []
-	for peer_id: int in core.ledger_unheld(peers, budget._peers, phase, period, version):
-		_ledger_load(core, loads, peer_id, version)
-	var submit_at := Time.get_ticks_usec()
-	_snapshot_interest_usec_total += submit_at - started
-	var asked := PackedInt64Array([
-		config.per_client_budget, GSNetInput.Buffer.LEAD_NONE, phase, period, registry.owners_version])
-	var queued: int = core.submit_ledger_roster(self, asked, _ledger_acks, loads, peers, _input_buffers)
-	_ledger_acks.clear()
-	_ledger_live = true
-	var finish_at := Time.get_ticks_usec()
-	_snapshot_submit_usec_total += finish_at - submit_at
-	var result: Array = core.finish_ledger()  # perf-lint: allow all mixed VarArray; the core is a native object the game makes; one call a snapshot tick
-	var apply_at := Time.get_ticks_usec()
-	_snapshot_join_usec_total += apply_at - finish_at
-	_ledger_apply(result, context)
-	_snapshot_apply_usec_total += Time.get_ticks_usec() - apply_at
-	return queued
+	return _glue.send_ledger(self, core, phase, period, context, GSNetInput.Buffer.LEAD_NONE)
 
 
 ## Appends what the core does not hold of [param peer_id] to [param loads]: a peer's first send, and the first after

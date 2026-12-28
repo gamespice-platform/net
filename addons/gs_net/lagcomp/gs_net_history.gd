@@ -72,9 +72,9 @@ static func _extra_behaviours(identity: GSNetIdentity) -> Array[GSNetBehaviour]:
 
 
 ## [param net_id] at [param tick], between the two samples around it; null when it was never recorded.
+# native-twin: GSSimNetHistory.sample
 func sample_at(net_id: int, tick: float) -> Sample:
-	var row: Array = _native.sample_at(net_id, tick)
-	return Sample.new(row[0], row[1], row[2], row[3]) if not row.is_empty() else null
+	return _native.sample(Sample, net_id, tick)
 
 
 ## Moves entities to where they were at [param target_tick]. [b]Must be paired with [method

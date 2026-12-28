@@ -1,4 +1,4 @@
-extends "netcode_unchanged_and_lossy_lead.gd"
+extends "netcode_replay_and_mismatch.gd"
 
 ## The input clock under jitter, a section of netcode_demo.gd.
 

@@ -8,6 +8,8 @@ extends RefCounted
 ## The remembered ticks, the comparison with the server, the rewind, the replay, the corrections being eased and the counters are
 ## gs-sim's [code]GSSimPredictor[/code]; it calls the behaviours' script hooks. docs/native.md.
 
+static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue")
+
 const CHANNEL := "net.predict"
 const _Statics := preload("../replication/gs_net_behaviour_statics.gd")
 
@@ -94,16 +96,9 @@ func _report(net_id: int, out: int) -> void:
 
 
 ## Makes [param buffer] the one the library mirrors: it gets what the buffer holds now, and every write from here on.
+# native-twin: GSSimNetGlue.mirror_inputs
 func _mirror(buffer: GSNetInput.Buffer) -> void:
-	if _buffer != null and _buffer.mirror == _native:
-		_buffer.mirror = null
-	_buffer = buffer
-	_native.clear_inputs()
-	if buffer._acknowledged != null:
-		_native.set_acknowledged_input(buffer._acknowledged.tick, buffer._acknowledged)
-	for input in buffer._inputs:
-		_native.push_input(input.tick, input, buffer.capacity)
-	buffer.mirror = _native
+	_glue.mirror_inputs(self, buffer)
 
 
 ## Describes [param identity]'s behaviours to the library: once, and again when [member _Statics.layout_version] moved.
@@ -112,7 +107,7 @@ func _bind(identity: GSNetIdentity) -> bool:
 	for behaviour in identity.behaviours:
 		var rows := []  # perf-lint: allow alloc once per predicted entity and layout
 		for declaration in behaviour.net_vars:
-			rows.append([declaration.property, declaration, declaration.client_predicts, _rule(declaration)])  # perf-lint: allow alloc once per predicted entity and layout
+			rows.append([declaration.property, declaration, declaration.client_predicts, _glue.compare_rule(declaration)])  # perf-lint: allow alloc once per predicted entity and layout
 		parts.append([behaviour, behaviour._native_direct_reads(), behaviour._native_direct_writes(), behaviour.listens_state_applied(), rows])  # perf-lint: allow alloc once per predicted entity and layout
 	if _native.bind(identity.net_id, identity, _Statics.layout_version, parts):
 		_refused.erase(identity.net_id)
@@ -121,39 +116,6 @@ func _bind(identity: GSNetIdentity) -> bool:
 		_refused[identity.net_id] = true
 		push_error("GSSimPredictor refused entity %d: a behaviour of it is freed or malformed, so its prediction stands still." % identity.net_id)
 	return false
-
-
-## How the library compares a predicted value of [param declaration] with a received one, as [method GSNetVar.matches]
-## does: [code][kind, slack, epsilon, lo, hi, length][/code]. Kind 0 asks [method GSNetVar.matches] itself.
-static func _rule(declaration: GSNetVar) -> PackedFloat64Array:
-	var kind := 0
-	var lo := declaration.min_value
-	var hi := declaration.max_value
-	match declaration.type:
-		GSNetVar.Type.BOOL:
-			kind = 1
-		GSNetVar.Type.UINT, GSNetVar.Type.INT, GSNetVar.Type.VARINT:
-			kind = 2
-		GSNetVar.Type.FLOAT:
-			kind = 3
-		GSNetVar.Type.FLOAT_RANGE:
-			kind = 4
-		GSNetVar.Type.VECTOR3_RANGE:
-			kind = 5
-		GSNetVar.Type.VECTOR3_VELOCITY:
-			kind = 5
-			hi = declaration._max_speed()
-			lo = -hi
-		GSNetVar.Type.VECTOR3_POSITION:
-			kind = 5
-			hi = declaration._extent()
-			lo = -hi
-		GSNetVar.Type.ANGLE:
-			kind = 6
-		GSNetVar.Type.PACKED_FLOAT32:
-			kind = 7
-	var slack := maxf(declaration.epsilon, declaration.quantum() * 1.5)
-	return PackedFloat64Array([kind, slack, declaration.epsilon, lo, hi, declaration.length])  # perf-lint: allow alloc once per declaration and layout
 
 
 ## The visual offset for an entity, decaying toward zero. A renderer adds this to the entity's
@@ -187,14 +149,17 @@ func correction_rate() -> float:
 
 
 ## Reconciliations that replayed, corrections applied and snaps since the start.
+# native-twin: GSSimPredictor.replays
 func replays() -> int:
 	return _native.replays()
 
 
+# native-twin: GSSimPredictor.corrections
 func corrections() -> int:
 	return _native.corrections()
 
 
+# native-twin: GSSimPredictor.snaps
 func snaps() -> int:
 	return _native.snaps()
 

@@ -19,15 +19,8 @@ var config: GSNetConfig
 var snapshot_batch: GSNetSnapshotBatch = null
 
 var _native: Object = null
-## The settings the library was last given, so a change at run time (a cvar) reaches it: [method _match_config].
-var _cut_distance := 0.0
-var _cut_property := &""
-var _adaptive := true
-var _tick_rate := -1
-var _snapshot_rate := -1
-var _extrapolation := -1.0
-var _ease_max := -1.0
-var _ease_sec := -1.0
+## Holds the settings the library was last given, so a change at run time (a cvar) reaches it.
+var _config_glue: Object = ClassDB.instantiate(&"GSSimNetGlue")
 
 
 func _init(p_config: GSNetConfig) -> void:
@@ -44,21 +37,9 @@ func _init(p_config: GSNetConfig) -> void:
 
 
 ## Tells the library of the settings it reads, when one changed. Once per snapshot and frame.
+# native-twin: GSSimNetGlue.match_config
 func _match_config() -> void:
-	if config.teleport_distance != _cut_distance or config.teleport_property != _cut_property:
-		_cut_distance = config.teleport_distance
-		_cut_property = config.teleport_property
-		_native.set_teleport_cut(_cut_property, _cut_distance)
-	if config.tick_rate == _tick_rate and config.snapshot_rate == _snapshot_rate and config.adaptive_interpolation == _adaptive \
-			and config.max_extrapolation_sec == _extrapolation and config.resume_ease_max == _ease_max and config.resume_ease_sec == _ease_sec:
-		return
-	_tick_rate = config.tick_rate
-	_snapshot_rate = config.snapshot_rate
-	_adaptive = config.adaptive_interpolation
-	_extrapolation = config.max_extrapolation_sec
-	_ease_max = config.resume_ease_max
-	_ease_sec = config.resume_ease_sec
-	_native.buffer_configure(_adaptive, float(_tick_rate), float(config.ticks_per_snapshot()), _extrapolation, _ease_max, _ease_sec)
+	_config_glue.match_config(_native, config)
 
 
 ## Whether GameSpice Sim's library is there; nothing is drawn without it.
@@ -197,6 +178,7 @@ func apply_frame(identities: Array[GSNetIdentity], server_tick: float) -> void:
 
 
 ## [method advance] by [param elapsed_sec] (negative: not at all), then [method apply_frame]. [method GSNetManager.interpolate_frame] calls this.
+# native-twin: GSSimInterpolator.frame
 func draw_frame(identities: Array[GSNetIdentity], server_tick: float, elapsed_sec: float) -> void:
 	_match_config()
 	_native.frame(identities, server_tick, elapsed_sec)

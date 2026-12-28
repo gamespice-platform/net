@@ -68,10 +68,9 @@ func server_pace() -> float:
 
 ## Advances by a frame's worth of time and returns how many ticks to simulate. Loop over the return
 ## value: 0 on a short frame, more than 1 after a long one.
+# native-twin: GSSimNetGlue.advance_clock
 func advance(delta: float, max_ticks: int = 8) -> int:
-	if is_authority:
-		return _advance_authority_native(delta, max_ticks)
-	return _advance_native(delta, max_ticks, _servers_in_process > 0)
+	return _take_row(_glue.advance_clock(self, delta, max_ticks, _servers_in_process > 0))
 
 
 ## The engine's frame counter, wall clock (microseconds), physics steps run (counting the current one), physics rate and step cap, at a frame's first physics step.

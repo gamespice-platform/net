@@ -4,6 +4,8 @@ extends RefCounted
 ## The net-id table: which entities exist, and how to find one. Ids are allocated by the authority and
 ## never reused within a session.
 
+static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue")
+
 const CHANNEL := "net.registry"
 
 ## Ids fit this many bits on the wire.
@@ -291,13 +293,10 @@ func ids() -> PackedInt64Array:
 
 
 ## Entities owned by a peer.
+# native-twin: GSSimNetGlue.owned_by
 func owned_by(peer_id: int) -> Array[GSNetIdentity]:
 	var out: Array[GSNetIdentity] = []
-	for net_id in _by_owner.get(peer_id, []):
-		var identity := get_identity(net_id)
-		if identity != null:
-			out.append(identity)
-	return out
+	return _glue.owned_by(self, peer_id, out)
 
 
 ## Entities carrying an interest tag.

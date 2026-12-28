@@ -35,16 +35,9 @@ func receive_ack(peer_id: int, tick: int) -> GSResult:
 ## Once per peer, on its first ack; [param window] is the ack window in ticks. Sends that aged out before it were
 ## assumed delivered, which a client still loading is not: it skips snapshots naming entities it has not been told of.
 ## Starts over once, so state that never changes again (health, alive) is re-sent.
+# native-twin: GSSimNetGlue.first_ack
 func _first_ack(peer_id: int, window: int) -> void:
-	if _last_snapshot_tick - int(_peer_added_tick.get(peer_id, 0)) > window:
-		for identity in registry.all():
-			for behaviour in identity.behaviours:
-				behaviour.forget_peer(peer_id)
-	GSLog.debug(
-		CHANNEL,
-		"peer is acknowledging snapshots; lost state will be re-sent",
-		{"peer": peer_id}
-	)
+	_glue.first_ack(self, GSLog, CHANNEL, peer_id, window)
 
 
 ## Decodes an acknowledgement produced by [method encode_ack]. Server side.

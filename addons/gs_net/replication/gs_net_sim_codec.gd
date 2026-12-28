@@ -2,7 +2,9 @@ class_name GSNetSimCodec
 extends RefCounted
 ## GameSpice Sim's snapshot codec ([code]GSSimSnapshotCodec[/code]): [method GSNetBehaviour._encode] and [method GSNetBehaviour.read_state]
 ## in Rust, the whole loop over a behaviour's declarations. A value only a [GSNetVar] codec converts (custom, string, unusual type) comes back
-## through [method GSNetBehaviour._codec_read] and [method GSNetBehaviour._codec_write]. docs/native.md.
+## through [method GSNetVar.read] and [method GSNetVar.write]. docs/native.md.
+
+static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue")
 
 const CLASS := &"GSSimSnapshotCodec"
 
@@ -21,6 +23,7 @@ static func create(behaviour: Node) -> Object:
 	for declaration: GSNetVar in behaviour.net_vars:
 		rows.append(spec_row(declaration, 0))
 	codec.call(&"set_spec", rows)
+	codec.set_writer(GSNetWriter)
 	var hooks := PackedByteArray([
 		int(not behaviour._overrides(&"_net_read_property")),
 		int(not behaviour._overrides(&"_net_write_property")),
@@ -43,20 +46,6 @@ static func spec_row(declaration: GSNetVar, slot: int) -> PackedFloat64Array:
 
 
 ## What a failed [code]read_state[/code] ([param code], negative) means for [param net_vars].
+# native-twin: GSSimNetGlue.codec_failure
 static func failure(code: int, net_vars: Array[GSNetVar]) -> GSResult:
-	var index := -code >> 3
-	match -code & 7:
-		TRUNCATED_HEADER:
-			return GSResult.fail(GSError.CODE_PARSE, "Truncated state header.")
-		TRUNCATED_ENTRY:
-			return GSResult.fail(GSError.CODE_PARSE, "Truncated state entry.")
-		UNKNOWN_INDEX:
-			return GSResult.fail(
-				GSError.CODE_VERSION,
-				"State references an unknown property index.",
-				"index %d, this behaviour has %d — the peers' declarations differ"
-					% [index, net_vars.size()]
-			)
-	return GSResult.fail(
-		GSError.CODE_PARSE, "Truncated property value.", String(net_vars[index].property)
-	)
+	return _glue.codec_failure(GSResult, code, net_vars, GSError.CODE_PARSE, GSError.CODE_VERSION)

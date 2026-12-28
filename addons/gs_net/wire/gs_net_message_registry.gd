@@ -5,6 +5,8 @@ extends RefCounted
 ## games touch first.[/b] Register your own message classes and they are batched, prioritised,
 ## direction-checked and dispatched exactly like the built-in ones.
 
+static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue")
+
 const CHANNEL := "net.msg"
 
 ## Wire ids are 32 bits: the first four bytes of the type name's SHA-256.
@@ -437,12 +439,9 @@ func forget_peer(peer_id: int) -> void:
 	_skipped_noted.erase(peer_id)
 
 
+# native-twin: GSSimNetGlue.id_of
 func id_of(type_name: StringName) -> int:
-	if not _sealed:
-		seal()
-	if not _by_name.has(type_name):
-		return -1
-	return int(_by_name[type_name]["id"])
+	return _glue.id_of(self, type_name)
 
 
 func delivery_of(type_name: StringName) -> GSNetMessage.Delivery:
@@ -453,27 +452,9 @@ func delivery_of(type_name: StringName) -> GSNetMessage.Delivery:
 
 ## Writes a message with its id header into [param writer]. Framed as [code]id (32) | body length in
 ## bits (varint) | align | body[/code].
+# native-twin: GSSimNetGlue.encode
 func encode(message: GSNetMessage, writer: GSNetWriter) -> GSResult:
-	var name := message.type_name()
-	var id := id_of(name)
-
-	if id < 0:
-		return GSResult.fail(
-			GSError.CODE_INVALID,
-			"Message type '%s' is not registered." % name
-		)
-
-	var body := GSNetWriter.new()
-	message.write(body)
-
-	if body.overflowed:
-		return GSResult.fail(
-			GSError.CODE_INVALID,
-			"Message '%s' is too large to encode." % name
-		)
-
-	_frame(writer, id, body)
-	return GSResult.success(id)
+	return _glue.encode(self, message, writer, GSNetWriter, GSResult, GSError.CODE_INVALID)
 
 
 static func _frame(writer: GSNetWriter, id: int, body: GSNetWriter) -> void:

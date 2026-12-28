@@ -3,6 +3,8 @@ extends "gs_net_clock_timing.gd"
 ## The half of [GSNetClock] that hands a clock to GameSpice Sim's [code]GSSimNetClock[/code], which it needs: one call an
 ## [method GSNetClock.advance], a snapshot or a lead report. The numbers come back into the members the reads use. docs/native.md.
 
+static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue")
+
 const NATIVE_CLASS := &"GSSimNetClock"
 
 var _native: RefCounted = null
@@ -38,23 +40,9 @@ func _configure_native() -> void:
 	_native.call(&"configure", tick_rate, input_margin_ticks, adaptive_margin, lead_slack_ticks, pace_hold)
 
 
-func _advance_native(delta: float, max_ticks: int, served: bool) -> int:
-	if _native_stale:
-		_configure_native()
-	return _take_row(_native.call(&"advance", delta, max_ticks, follow_engine_time, served,
-		tick, _received_tick, _receive_slip, _slip))
-
-
-func _advance_authority_native(delta: float, max_ticks: int) -> int:
-	if _native_stale:
-		_configure_native()
-	return _take_row(_native.call(&"advance_authority", delta, max_ticks, tick))
-
-
+# native-twin: GSSimNetGlue.lead_error
 func _lead_error_native() -> float:
-	if _native_stale:
-		_configure_native()
-	return _native.call(&"lead_error", tick, _received_tick)
+	return _glue.lead_error(self)
 
 
 func _sync_native(sampled: int, rtt: float, served: bool) -> void:

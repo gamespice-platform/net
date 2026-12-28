@@ -65,16 +65,15 @@ func _apply_snapshot_entities(reader: GSNetReader, count: int, tick: int) -> GSR
 	return _failed_read(walked)
 
 
+# native-twin: GSSimNetGlue.note_unknown_entity
 func _note_unknown_entity(net_id: int) -> void:
-	GSLog.debug(CHANNEL, "state for an unknown entity", {"net_id": net_id})
+	_glue.note_unknown_entity(GSLog, CHANNEL, net_id)
 
 
 ## A failure from GSSimNetReceive: a behaviour's own result, or [code][version mismatch, message, detail][/code].
+# native-twin: GSSimNetGlue.failed_read
 func _failed_read(failed: Variant) -> GSResult:
-	stats.note_decode_failure()
-	if failed is GSResult:
-		return failed
-	return GSResult.fail(GSError.CODE_VERSION if failed[0] else GSError.CODE_PARSE, failed[1], failed[2])
+	return _glue.failed_read(stats, failed, GSResult, GSError.CODE_VERSION, GSError.CODE_PARSE)
 
 
 ## Whether the waiting reconciles are put off because the last flush was dear ([member GSNetConfig.replay_time_share]).

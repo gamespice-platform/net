@@ -260,22 +260,13 @@ class Buffer extends RefCounted:
 	## Adds an input, keeping the buffer ordered and bounded. A server reading a packet of
 	## resent inputs calls [method push_batch], which measures the arrival lead on its newest only.
 	func push(input: GSNetInput) -> GSResult:
-		return _said(_queue.offer(self, input), input)
+		return _queue.offer_said(self, input, GSResult, GSError.CODE_STATE)
 
 	## Adds one packet's inputs, oldest first as [method GSNetInput.read_batch] returns them.
 	## Copies of ticks already simulated are skipped, not counted late; the packet's own (newest)
 	## input is always pushed, and is the only one the arrival lead is measured on.
 	func push_batch(inputs: Array) -> GSResult:
-		return _said(_queue.offer_batch(self, inputs), null if inputs.is_empty() else inputs[-1])
-
-	func _said(code: int, input: GSNetInput) -> GSResult:
-		if code == 0:
-			return GSResult.fail(
-				GSError.CODE_STATE,
-				"Input arrived too late.",
-				"tick %d, already at %d" % [input.tick, _last_consumed_tick]
-			)
-		return GSResult.success(code == 2)
+		return _queue.offer_batch_said(self, inputs, GSResult, GSError.CODE_STATE)
 
 	## The newest tick handed to the simulation, or -1. A server reading a batch of
 	## resent inputs skips the copies at or before it rather than counting each as late.
@@ -310,15 +301,9 @@ class Buffer extends RefCounted:
 
 	## Drops inputs the server has confirmed. Client-side. Anything at or before the acknowledged tick has
 	## been applied authoritatively and will never be replayed again.
+	# native-twin: GSSimNetServerTick.acknowledge
 	func acknowledge(tick: int) -> int:
-		var removed: int = _queue.first_from(_inputs, tick + 1)
-		if removed == 0:
-			return 0
-		_acknowledged = _inputs[removed - 1]
-		_inputs.assign(_inputs.slice(removed))
-		if mirror != null:
-			mirror.acknowledge_inputs(tick)
-		return removed
+		return _queue.acknowledge(self, tick)
 
 	## Records that a tick had no input available. The server repeats the last input rather than
 	## simulating nothing: a player whose packet was lost should keep moving in a straight line for a
