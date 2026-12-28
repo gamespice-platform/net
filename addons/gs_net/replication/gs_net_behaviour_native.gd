@@ -67,6 +67,19 @@ func _native_direct_writes() -> bool:
 	return batch_writes and not _overrides(&"_net_write_property")
 
 
+const _WORK_HOOKS: PackedStringArray = ["_net_apply_input", "_net_simulate"]
+
+
+## Lets [param work] do this behaviour's input and tick without a script call ([member net_work]), unless a script below the
+## game's own [param file] ("ph_player_net.gd") overrides either method: then both stay script calls.
+func use_net_work(work: Object, file: String) -> void:
+	var stock := get_script() as Script
+	while stock != null and stock.resource_path.get_file() != file:
+		stock = stock.get_base_script()
+	var direct := stock != null and not GSNativeHooks.overridden(self, stock, _WORK_HOOKS, "player input and tick")
+	net_work = work if direct else null
+
+
 ## Whether a script down to [GSNetBehaviour] overrides [param method_name], or one is not a GDScript (it cannot be told).
 func _overrides(method_name: StringName) -> bool:
 	var script := get_script() as Script
