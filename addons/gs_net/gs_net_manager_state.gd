@@ -199,7 +199,7 @@ var _ph_begin_usec: int = 0
 var _acks: Dictionary = {}
 
 ## peer_id -> every snapshot tick it has acknowledged lately, on the server: a PackedInt64Array holding tick t at
-## t % size (-1 empty), sized from the ack window ([method _acked_ring_size]). See [method GSNetManager.acked_ring]:
+## t % size (-1 empty), two ack windows in size. See [method GSNetManager.acked_ring]:
 ## a view synced late promotes a send whose own tick was acked instead of resending it.
 var _acked_rings: Dictionary = {}
 
@@ -299,9 +299,3 @@ func _delayed_send(peer_id: int, payload: PackedByteArray, delivery: GSNetMessag
 func acked_ring(peer_id: int) -> PackedInt64Array:
 	var ring: Variant = _acked_rings.get(peer_id)
 	return ring if ring != null else PackedInt64Array()
-
-
-## Twice the ack window in ticks: every pending send is younger than the window when it is
-## synced, so its slot cannot have been reused by a newer ack. Follows the config live.
-func _acked_ring_size() -> int:
-	return 2 * config.ack_window_snapshots * config.ticks_per_snapshot()

@@ -23,13 +23,9 @@ func encode_ack() -> PackedByteArray:
 ## Records that a peer has applied every snapshot up to [param tick]. Server side. Snapshots are
 ## unreliable and carry only what changed; acknowledgements let the server re-send what a dropped
 ## packet lost.
+# native-twin: GSSimNetReceive.ack_said
 func receive_ack(peer_id: int, tick: int) -> GSResult:
-	# The whole ack, rings and ledger queue included, is GSSimNetReceive.ack.
-	var taken: Variant = _receive.call(&"ack", self, peer_id, tick, _acked_ring_size())  # perf-lint: allow dynamic_call one call an ack
-	if taken is Array:
-		var codes := {"forbidden": GSError.CODE_FORBIDDEN, "state": GSError.CODE_STATE, "invalid": GSError.CODE_INVALID}
-		return GSResult.fail(codes[taken[0]], taken[1], taken[2])
-	return GSResult.success(taken)
+	return _receive.ack_said(self, peer_id, tick, GSResult)
 
 
 ## Once per peer, on its first ack; [param window] is the ack window in ticks. Sends that aged out before it were
@@ -41,14 +37,9 @@ func _first_ack(peer_id: int, window: int) -> void:
 
 
 ## Decodes an acknowledgement produced by [method encode_ack]. Server side.
+# native-twin: GSSimNetReceive.ack_payload
 func receive_ack_payload(peer_id: int, payload: PackedByteArray) -> GSResult:
-	var reader := GSNetReader.new(payload)
-	var tick := reader.read_uint(32)
-
-	if not reader.ok():
-		return GSResult.fail(GSError.CODE_PARSE, "Truncated acknowledgement.")
-
-	return receive_ack(peer_id, tick)
+	return _receive.ack_payload(self, peer_id, payload, GSResult)
 
 
 ## Whether a peer's acknowledgements are arriving, so losses can be recovered.

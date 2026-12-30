@@ -67,18 +67,9 @@ func is_native() -> bool:
 	return _reader != null
 
 
-## [method GSNetInput.read_batch] past its count, natively: [param first] and what [param make] returns, each set as read.
-func read_batch(from: GSNetReader, count: int, first: RefCounted, make: Callable) -> Array:  # perf-lint: allow untyped_array the library's
-	# One call per packet in place of one per field; the class is absent on the web, so it cannot be typed.
-	var read: Array = _reader.call(&"read_batch", from._bytes, from._bit_pos, from._end_bits, count, first, make)  # perf-lint: allow all the library's call and its result
-	from._bit_pos = read[1]
-	from.exhausted = read[2]
-	return read[0]
-
-
 ## [method GSNetInput.read] of one whole command into [param input], natively.
 func read_one(bytes: PackedByteArray, input: RefCounted) -> void:
-	_reader.call(&"read_one", bytes, input)  # perf-lint: allow dynamic_call as read_batch
+	_reader.call(&"read_one", bytes, input)  # perf-lint: allow dynamic_call one call a command, the class is absent on the web
 
 
 ## Whether the commands are written natively too.
@@ -93,12 +84,12 @@ func describes() -> bool:
 
 ## [method GSNetInput.round_trip] natively, through [param fresh], a new command. False, with nothing changed, when the script has to.
 func round_trip(input: RefCounted, fresh: RefCounted) -> bool:
-	return writes() and _writer.call(&"round_trip", input, fresh)  # perf-lint: allow dynamic_call as read_batch
+	return writes() and _writer.call(&"round_trip", input, fresh)  # perf-lint: allow dynamic_call one call a command, the class is absent on the web
 
 
 ## What [param input] writes, read into [param fresh]. False, with nothing changed, when the script has to.
 func copy(input: RefCounted, fresh: RefCounted) -> bool:
-	return writes() and _writer.call(&"copy", input, fresh)  # perf-lint: allow dynamic_call as read_batch
+	return writes() and _writer.call(&"copy", input, fresh)  # perf-lint: allow dynamic_call one call a command, the class is absent on the web
 
 
 ## Gives [param input] what [param fresh] holds of the layout, its tick and its delta. The members it held are the caller's and stay as they were.
@@ -107,17 +98,6 @@ func adopt(input: RefCounted, fresh: RefCounted) -> void:
 	input.set(&"delta", fresh.get(&"delta"))  # perf-lint: allow dynamic_call without the library only
 	for head in _heads:
 		input.set(head, fresh.get(head))  # perf-lint: allow dynamic_call without the library only
-
-
-## [method GSNetInput.write_batch] natively, at most [param most] commands. False, with nothing written, when the script has to.
-func write_batch(to: GSNetWriter, inputs: Array, most: int) -> bool:  # perf-lint: allow untyped_array the caller's
-	if not writes():
-		return false
-	var run: Array = _writer.call(&"write_batch", inputs, most)  # perf-lint: allow all the library's call and its result
-	if run.is_empty():
-		return false
-	to.write_shifted_run(run[0], run[1])
-	return true
 
 
 ## The native writer, kept only when it writes this script's commands to the bit as the script does: a [code]_write[/code] may clamp or skip what

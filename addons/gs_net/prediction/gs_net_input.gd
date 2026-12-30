@@ -7,6 +7,9 @@ extends RefCounted
 
 static var _member_cache: Dictionary[Script, Array] = {}
 
+## gs-sim's reader and writer of a packet's commands.
+static var _batch: Object = ClassDB.instantiate(&"GSSimNetInputs") if ClassDB.class_exists(&"GSSimNetInputs") else null
+
 ## Tick this input applies to.
 var tick: int = 0
 
@@ -149,66 +152,21 @@ func _to_string() -> String:
 ## Most inputs one batch carries. Four bits of count.
 const BATCH_MAX := 15
 
-## The highest tick a batch can hold: its first tick is written in 32 bits.
-const MAX_TICK := 0xFFFFFFFF
 
 ## Writes [param inputs] (oldest first, ticks ascending) as one batch: a count, the first tick in full
 ## and each later one as the step from the one before, then each input's delta and fields.
+# native-twin: GSSimNetInputs.write
 static func write_batch(writer: GSNetWriter, inputs: Array) -> void:
-	if not inputs.is_empty() and GSNetInputWire.of(inputs[-1]).write_batch(writer, inputs, BATCH_MAX):
-		return
-	var count := mini(inputs.size(), BATCH_MAX)
-	var first := inputs.size() - count
-	writer.write_uint(count, 4)
-
-	var previous := -1
-	for i in range(first, inputs.size()):
-		var input: GSNetInput = inputs[i]
-		if previous < 0:
-			writer.write_uint(input.tick, 32)
-		else:
-			writer.write_varint(maxi(1, input.tick - previous))
-		previous = input.tick
-		writer.write_float_range(input.delta, 0.0, 0.5, 12)
-		input._write(writer)
+	_batch.write(writer, inputs)
 
 
 ## Reads what [method write_batch] wrote, building each input with [param make] (a [Callable] returning
 ## a new instance of the game's subclass). Oldest first. Untrusted: the count is four bits, a tick step
 ## is at least one, and a batch that runs out part-way, or steps past 32 bits, returns what was read whole before it.
+# native-twin: GSSimNetInputs.fill
 static func read_batch(reader: GSNetReader, make: Callable) -> Array[GSNetInput]:
 	var out: Array[GSNetInput] = []
-	var count := reader.read_uint(4)
-	if count == 0:
-		return out
-	var tick := -1
-	var input: GSNetInput = make.call()  # perf-lint: allow dynamic_call the input factory is a Callable the game supplies
-	var wire := GSNetInputWire.of(input)
-	if wire.is_native():
-		out.assign(wire.read_batch(reader, count, input, make))
-		return out
-
-	for i in range(count):
-		if tick < 0:
-			tick = reader.read_uint(32)
-		else:
-			# Bounded first: a varint holds 64 bits, so the sum could wrap to a tick before the last one.
-			var step := maxi(1, reader.read_varint())
-			if step > MAX_TICK - tick:
-				break
-			tick += step
-
-		if i > 0:
-			input = make.call()  # perf-lint: allow dynamic_call the input factory is a Callable the game supplies
-		input.tick = tick
-		input.delta = reader.read_float_range(0.0, 0.5, 12)
-		input._read(reader)
-
-		if not reader.ok():
-			break
-
-		out.append(input)
-
+	_batch.fill(out, reader, make)
 	return out
 
 
@@ -259,12 +217,14 @@ class Buffer extends RefCounted:
 
 	## Adds an input, keeping the buffer ordered and bounded. A server reading a packet of
 	## resent inputs calls [method push_batch], which measures the arrival lead on its newest only.
+	# native-twin: GSSimNetServerTick.offer_said
 	func push(input: GSNetInput) -> GSResult:
 		return _queue.offer_said(self, input, GSResult, GSError.CODE_STATE)
 
 	## Adds one packet's inputs, oldest first as [method GSNetInput.read_batch] returns them.
 	## Copies of ticks already simulated are skipped, not counted late; the packet's own (newest)
 	## input is always pushed, and is the only one the arrival lead is measured on.
+	# native-twin: GSSimNetServerTick.offer_batch_said
 	func push_batch(inputs: Array) -> GSResult:
 		return _queue.offer_batch_said(self, inputs, GSResult, GSError.CODE_STATE)
 
@@ -280,6 +240,7 @@ class Buffer extends RefCounted:
 		return _inputs.slice(maxi(0, end - maxi(0, count)), end)
 
 	## Takes the input for a tick, or null.
+	# native-twin: GSSimNetServerTick.take
 	func take(tick: int) -> GSNetInput:
 		return _queue.take(self, tick)
 
