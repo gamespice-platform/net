@@ -191,6 +191,9 @@ class Buffer extends RefCounted:
 	## Inputs discarded for duplicating one already held.
 	var duplicate_count: int = 0
 
+	## Inputs dropped past [member capacity] before the simulation took them, counted by gs-sim (API 388).
+	var overflow_count: int = 0
+
 	## Server side: the newest input tick ever offered to [method push], late ones included.
 	var _newest_tick: int = -1
 
@@ -315,5 +318,6 @@ class Buffer extends RefCounted:
 			"last_consumed": _last_consumed_tick,
 			"starved": starved_count,
 			"late": late_count,
+			"overflow": overflow_count,
 			"duplicates": duplicate_count,
 		}
