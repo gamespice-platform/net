@@ -608,3 +608,64 @@ func _check_replay_from_inside_a_hole() -> void:
 	_check("and a cleared buffer forgets the acknowledged one", history.latest_before(100) == null)
 	_out_of_tree(server)
 	_out_of_tree(client)
+
+
+# The unchanged list as the server's core writes it, spelled out here to feed the client's reader.
+static func _unchanged_runs(ids: PackedInt32Array) -> PackedInt32Array:
+	var out: PackedInt32Array = []
+	if ids.is_empty():
+		return out
+	var sorted := ids.duplicate()
+	sorted.sort()
+	var start := sorted[0]
+	var length := 1
+	for i in range(1, sorted.size()):
+		var id := sorted[i]
+		if id == start + length:
+			length += 1
+		elif id >= start + length:
+			out.append(start)
+			out.append(length)
+			start = id
+			length = 1
+	out.append(start)
+	out.append(length)
+	return out
+
+
+static func _unchanged_tail_bits(runs: PackedInt32Array) -> int:
+	var bits := 8 + _gamma_bits(runs.size() >> 1) + GSNetManager.SNAPSHOT_PART_TRAILER_BITS
+	var cursor := 0
+	for i in range(0, runs.size(), 2):
+		bits += _gamma_bits(runs[i] - cursor) + _gamma_bits(runs[i + 1] - 1)
+		cursor = runs[i] + runs[i + 1]
+	return bits
+
+
+static func _write_unchanged_tail(writer: GSNetWriter, runs: PackedInt32Array) -> void:
+	writer.write_uint(GSNetManager.UNCHANGED_TAIL_MARK, 8)
+	_write_gamma(writer, runs.size() >> 1)
+	var cursor := 0
+	for i in range(0, runs.size(), 2):
+		_write_gamma(writer, runs[i] - cursor)
+		_write_gamma(writer, runs[i + 1] - 1)
+		cursor = runs[i] + runs[i + 1]
+
+
+static func _write_gamma(writer: GSNetWriter, value: int) -> void:
+	var n := value + 1
+	var width := 0
+	while (n >> (width + 1)) != 0:
+		width += 1
+	if width > 0:
+		writer.write_bits(0, width)
+	for bit in range(width, -1, -1):
+		writer.write_bits((n >> bit) & 1, 1)
+
+
+static func _gamma_bits(value: int) -> int:
+	var n := value + 1
+	var width := 0
+	while (n >> (width + 1)) != 0:
+		width += 1
+	return 2 * width + 1
