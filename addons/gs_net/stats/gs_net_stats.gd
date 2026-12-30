@@ -11,6 +11,8 @@ const WINDOW_SEC := 1.0
 ## Samples kept for percentile estimates.
 const SAMPLE_CAPACITY := 128
 
+static var _packets: Object = ClassDB.instantiate(&"GSSimNetPackets") if ClassDB.class_exists(&"GSSimNetPackets") else null
+
 var bytes_sent: int = 0
 var bytes_received: int = 0
 var packets_sent: int = 0
@@ -71,37 +73,20 @@ func _init() -> void:
 	_window_started_ms = _now_ms()
 
 
+# native-twin: GSSimNetPackets.sent
 func note_sent(bytes: int, message_count: int = 1) -> void:
-	bytes_sent += bytes
-	packets_sent += 1
-	messages_sent += message_count
-
-	_window_bytes_sent += bytes
-	_window_packets_sent += 1
-
-	_maybe_roll()
+	_packets.sent(self, bytes, 1, message_count)
 
 
 ## [method note_sent] for a snapshot's packets at once.
+# native-twin: GSSimNetPackets.sent
 func note_sent_many(bytes: int, packets: int, message_count: int) -> void:
-	bytes_sent += bytes
-	packets_sent += packets
-	messages_sent += message_count
-
-	_window_bytes_sent += bytes
-	_window_packets_sent += packets
-
-	_maybe_roll()
+	_packets.sent(self, bytes, packets, message_count)
 
 
+# native-twin: GSSimNetPackets.received
 func note_received(bytes: int, message_count: int = 1) -> void:
-	bytes_received += bytes
-	packets_received += 1
-	messages_received += message_count
-
-	_window_bytes_received += bytes
-
-	_maybe_roll()
+	_packets.received(self, bytes, message_count)
 
 
 func note_decode_failure() -> void:
@@ -158,27 +143,9 @@ func note_snapshot(tick: int) -> void:
 
 ## Closes the rolling window if it is due, whether or not traffic arrived. [GSNetManager] calls this
 ## every physics frame.
+# native-twin: GSSimNetPackets.roll
 func roll() -> void:
-	_maybe_roll()
-
-
-func _maybe_roll() -> void:
-	var now := _now_ms()
-	var elapsed := now - _window_started_ms
-
-	if elapsed < int(WINDOW_SEC * 1000.0):
-		return
-
-	var seconds := float(elapsed) / 1000.0
-
-	bytes_sent_per_sec = float(_window_bytes_sent) / seconds
-	bytes_received_per_sec = float(_window_bytes_received) / seconds
-	packets_sent_per_sec = float(_window_packets_sent) / seconds
-
-	_window_bytes_sent = 0
-	_window_bytes_received = 0
-	_window_packets_sent = 0
-	_window_started_ms = now
+	_packets.roll(self)
 
 
 ## Round-trip time at a percentile, in milliseconds. The 95th matters more than the mean.

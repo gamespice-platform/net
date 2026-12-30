@@ -6,6 +6,7 @@ extends RefCounted
 ## direction-checked and dispatched exactly like the built-in ones.
 
 static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class_exists(&"GSSimNetGlue") else null
+static var _packets: Object = ClassDB.instantiate(&"GSSimNetPackets") if ClassDB.class_exists(&"GSSimNetPackets") else null
 
 const CHANNEL := "net.msg"
 
@@ -468,115 +469,40 @@ static func _frame(writer: GSNetWriter, id: int, body: GSNetWriter) -> void:
 ## Reads one message from [param reader], validating its direction. Succeeds with [code]null[/code] for
 ## a message there is nothing to dispatch for: a schema table, which it adopts; a type this end does
 ## not have, which it skips; and a type a refused peer sent.
+# native-twin: GSSimNetPackets.decode
 func decode(
 	reader: GSNetReader,
 	from_peer_id: int,
 	is_server: bool
 ) -> GSResult:
-	if not _sealed:
-		seal()
+	return _packets.decode(self, reader, from_peer_id, is_server, GSResult)
 
-	var id := reader.read_uint(ID_BITS)
-	var bits := reader.read_varint()
 
-	if not reader.ok():
-		return GSResult.fail(
-			GSError.CODE_PARSE, "Truncated message header."
-		)
+## Remembers and logs a skipped id once a peer, for the first [constant SKIPPED_NOTED_MAX] of them.
+func _note_skipped(peer_id: int, id: int, bits: int) -> void:
+	var noted: Dictionary = _skipped_noted.get_or_add(peer_id, {})
+	if noted.size() < SKIPPED_NOTED_MAX and not noted.has(id):
+		noted[id] = true
+		GSLog.debug(CHANNEL, "skipped a message type this end does not have", {
+			"peer": peer_id, "id": id, "bits": bits,
+		})
 
-	var body: GSNetReader = null
-	if bits <= MAX_BODY_BITS:
-		body = reader.take_bits(bits)
 
-	if body == null:
-		return GSResult.fail(
-			GSError.CODE_PARSE,
-			"Truncated message body.",
-			"%d bits claimed, from peer %d" % [bits, from_peer_id]
-		)
-
-	if id == SCHEMA_ID:
-		var adopted := adopt_peer_schema(from_peer_id, body, is_server)
-		return adopted if not adopted.ok else GSResult.success(null)
-
-	if _refused.has(from_peer_id):
-		# Nothing from a peer whose schema was refused is understood: the host is about to
-		# drop it, and a message decoded in the meantime is decoded against a table the two
-		# ends have already agreed they do not share.
-		return GSResult.success(null)
-
-	var blocked := false
-	if _peers.has(from_peer_id):
-		blocked = (_peers[from_peer_id]["blocked"] as Dictionary).has(id)
-
-	if blocked or not _by_id.has(id):
-		skipped += 1
-		var noted: Dictionary = _skipped_noted.get_or_add(from_peer_id, {})
-		if noted.size() < SKIPPED_NOTED_MAX and not noted.has(id):
-			noted[id] = true
-			GSLog.debug(CHANNEL, "skipped a message type this end does not have", {
-				"peer": from_peer_id, "id": id, "bits": bits,
-			})
-		return GSResult.success(null)
-
-	var name: StringName = _by_id[id]
-	var entry: Dictionary = _by_name[name]
-
-	var direction: GSNetMessage.Direction = entry["direction"]
-
-	if is_server and direction == GSNetMessage.Direction.TO_CLIENT:
-		return GSResult.fail(
-			GSError.CODE_FORBIDDEN,
-			"A client sent a server-to-client message.",
-			"type '%s' from peer %d" % [name, from_peer_id]
-		)
-
-	if not is_server and direction == GSNetMessage.Direction.TO_SERVER:
-		return GSResult.fail(
-			GSError.CODE_FORBIDDEN,
-			"The server sent a client-to-server message.",
-			"type '%s'" % name
-		)
-
-	var message: GSNetMessage = (entry["script"] as GDScript).new()
-	message.sender_peer_id = from_peer_id
-	message.read(body)
-
-	# [b]A body that ran out is not a failure any more.[/b] The body's length was framed and checked
-	# above, so a short body is not a truncated packet: it is a sender whose version of this message had
-	# fewer fields.
-
-	var valid := message.validate()
-	if not valid.ok:
-		return valid.wrap("Message '%s' failed validation." % name)
-
-	return GSResult.success(message)
+## Types said to have no handler, by name.
+var _warned_missing: Dictionary = {}
 
 
 ## Dispatches a decoded message to its handler. A type with no handler is not an error — a game may
 ## register a schema before the scene that handles it exists — but it is logged once per type so a
 ## missing handler does not present as a silently ignored feature.
-var _warned_missing: Dictionary = {}
-
+# native-twin: GSSimNetPackets.dispatch
 func dispatch(message: GSNetMessage) -> void:
-	if message == null:
-		return
+	_packets.dispatch(self, message)
 
-	var name := message.type_name()
-	if not _by_name.has(name):
-		return
 
-	var handler: Callable = _by_name[name]["handler"]
-
-	if not handler.is_valid():
-		if not _warned_missing.has(name):
-			_warned_missing[name] = true
-			GSLog.warn(
-				CHANNEL, "no handler for message type", {"type": String(name)}
-			)
-		return
-
-	handler.call(message)
+func _warn_missing(name: StringName) -> void:
+	_warned_missing[name] = true
+	GSLog.warn(CHANNEL, "no handler for message type", {"type": String(name)})
 
 
 func count() -> int:

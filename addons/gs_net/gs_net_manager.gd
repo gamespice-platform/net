@@ -217,13 +217,6 @@ func add_peer(peer_id: int) -> void:
 		announce_schema(peer_id)
 
 
-## Ticks in [param seconds], or a number no silence reaches when it is 0 (never hold).
-func _hold_ticks(seconds: float) -> int:
-	if seconds <= 0.0:
-		return 1 << 30
-	return maxi(1, ceili(seconds * config.tick_rate))
-
-
 ## Removes a peer and everything it owned.
 func remove_peer(peer_id: int) -> Array[GSNetIdentity]:
 	_peers.erase(peer_id)
@@ -275,32 +268,16 @@ func local_inputs() -> GSNetInput.Buffer:
 	return _local_inputs
 
 
+# native-twin: GSSimNetFrame.physics
 func _physics_process(delta: float) -> void:
-	if Engine.is_editor_hint() or not _running or not auto_tick:
-		return
-
-	# Unconditional: rolling rates must close their window even on a frame with no
-	# traffic, or a silent peer keeps reporting its last throughput.
-	if stats != null:
-		stats.roll()
-
-	step(delta)
+	if not Engine.is_editor_hint():
+		_net_frame.physics(self, delta)
 
 
 ## Advances by a frame's worth of time, running as many ticks as are due.
+# native-twin: GSSimNetFrame.step
 func step(delta: float) -> void:
-	if latency.busy():
-		latency.advance(delta)
-
-	var ticks := clock.advance(delta)
-
-	for _i in range(ticks):
-		if is_server:
-			server_tick(clock.tick)
-		else:
-			client_tick(clock.tick)
-
-		ticked.emit(clock.tick)  # perf-lint: allow emit_in_loop one emit per fixed tick is the signal's contract
+	_net_frame.step(self, delta)
 
 
 ## Server side, read during a tick's simulate: whether this [method server_tick] ends by recording history and sending a snapshot (always
@@ -314,104 +291,23 @@ func snapshot_due() -> bool:
 
 
 ## One authoritative tick: consume input, simulate, record history, maybe send.
+# native-twin: GSSimNetFrame.server_tick
 func server_tick(tick: int) -> void:
-	# The clock follows the tick it is driven at: a host that ticks this itself never advanced
-	# the server's clock, and every joiner synced from tick 0 and had its commands discarded as late.
-	if is_server:
-		clock.tick = maxi(clock.tick, tick)
-
-	var identities := registry.all()
-	var simulating := registry.simulated(identities)
-	var table := registry._changes
-
-	var input_started := Time.get_ticks_usec()
-	_roster.take_inputs(self, tick, _hold_ticks(config.starved_input_hold_sec))
-
-	var step := clock.tick_duration()
-	var started := Time.get_ticks_usec()
-	_perf_server_ticks += 1
-	_charge(&"net.input", started - input_started)
-
-	# The list was taken before anything ran and a behaviour can change the world: a round
-	# re-laying its map unregisters entities that this walk would then simulate and send
-	# after clients were told they were gone (history.md 30).
-	_roster.simulate(registry, simulating, table, tick, step)
-
-	var check_started := Time.get_ticks_usec()
-	identities = _roster.still_registered(registry, identities, table)
-
-	var period := config.ticks_per_snapshot()
-	var simulated := Time.get_ticks_usec()
-	_perf_server_sim_usec += simulated - started
-	_charge(&"net.check", simulated - check_started)
-
-	# Staggered: some peers every tick, each on its own phase. See
-	# [member GSNetConfig.stagger_snapshots].
-	if config.stagger_snapshots and period > 1:
-		history.record(identities, tick)
-		_charge(&"net.history", Time.get_ticks_usec() - simulated)
-		_send_snapshots(tick, identities, posmod(tick, period), period)
-		_perf_server_send_usec += Time.get_ticks_usec() - simulated
-		return
-
-	_ticks_since_snapshot += 1
-
-	if _ticks_since_snapshot >= period:
-		_ticks_since_snapshot = 0
-		history.record(identities, tick)
-		_charge(&"net.history", Time.get_ticks_usec() - simulated)
-		_send_snapshots(tick, identities)
-		_perf_server_send_usec += Time.get_ticks_usec() - simulated
-
-
-## Adds [param usec] to one of server_tick's own sections (perf_counters' server_input/check/history_usec), and to [GSFrameCost] while a profiler records.
-func _charge(section: StringName, usec: int) -> void:
-	match section:
-		&"net.input":
-			_perf_server_input_usec += usec
-		&"net.check":
-			_perf_server_check_usec += usec
-		&"net.history":
-			_perf_server_history_usec += usec
-	GSFrameCost.add_usec(section, usec)
+	_net_frame.server_tick(self, tick, GSFrameCost)
 
 
 ## One client tick: sample input, predict, interpolate.
+# native-twin: GSSimNetFrame.predict_tick
 func client_tick(tick: int) -> void:
-	if not clock.is_synced():
-		# Predicting before the clock is aligned produces inputs stamped with ticks
-		# the server has already passed, every one of which is discarded.
-		return
-
-	flush_reconcile()
-	var started := Time.get_ticks_usec()
-	predictor.predict(registry.predicted(), tick, clock.tick_duration())
-	_perf_predict_usec += Time.get_ticks_usec() - started
-	_perf_client_ticks += 1
+	_net_frame.predict_tick(self, tick, null)
 
 
 ## One predicted tick for a host that records its own command and simulates it: the snapshots read since the last tick are reconciled first ([method flush_reconcile]), then every predicted entity is handed [param input] and simulated for [param tick].
 ## Through the predictor, not around it: otherwise [member GSNetConfig.skip_matching_replays] has nothing to match and [method perf_counters] reports no predict time. (API 10.)
 ## [param input] is only rounded to what the server decodes ([method GSNetInput.round_trip]), never neutralised: the prediction hold predicts on a copy, so the input may be sent before or after this call and the server, the buffered history and every replay run the same command.
+# native-twin: GSSimNetFrame.predict_tick
 func predict_tick(tick: int, input: GSNetInput = null) -> void:
-	if not clock.is_synced():
-		return
-	flush_reconcile()
-	var started := Time.get_ticks_usec()
-	# Rounded in place: the server decodes exactly this whether it was sent before or after,
-	# and the buffered input is this object, so the replays run on the rounded one too.
-	if input != null and config.predict_wire_input:
-		input.round_trip()
-	# The hold predicts on a neutral copy and leaves the caller's input as sent: neutralised in
-	# place, a caller that sent first had the server run the live one and the replays the held one.
-	var predicted := input
-	if input != null and _snapshot_heard_tick >= 0 \
-			and tick - _snapshot_heard_tick > _hold_ticks(config.prediction_hold_sec):
-		predicted = input.neutralised(input.tick)
-		_held_ticks += 1
-	predictor.predict(registry.predicted(), tick, clock.tick_duration(), predicted)
-	_perf_predict_usec += Time.get_ticks_usec() - started
-	_perf_client_ticks += 1
+	_net_frame.predict_tick(self, tick, input)
 
 
 ## Running totals of what a client spends on the network side of a frame, in wall-clock microseconds, for a readout or a benchmark to difference between two reads.
@@ -458,62 +354,27 @@ func perf_counters() -> Dictionary:
 ## Applies interpolation. Call from [method Node._process], not the tick loop.
 ##
 ## [param alpha] is how far this frame sits into the current tick; left negative it is [method GSNetClock.render_alpha], which needs the engine's physics rate equal to the tick rate. Interpolating on the tick would quantise remote motion to the tick rate. A suite that steps by hand passes 0.0.
+# native-twin: GSSimNetFrame.interpolate
 func interpolate_frame(alpha: float = -1.0) -> void:
-	if is_server or interpolator == null or not clock.is_synced():
-		return
-
-	flush_reconcile()
-
-	if alpha < 0.0:
-		alpha = clock.render_alpha()
-
-	# The buffer follows its target at a bounded rate, on the frame's own time, so it
-	# never moves the render time backwards. See GSNetInterpolator._target_snapshots.
-	var now_usec := Time.get_ticks_usec()
-	var elapsed := 0.0 if _last_frame_usec == 0 else float(now_usec - _last_frame_usec) / 1e6
-	_last_frame_usec = now_usec
-
-	# The RECEIVE timeline, not the server's tick: the delay is counted back from the newest
-	# snapshot held. Alpha is -1 to 2 because it carries a slip (see GSNetClock.render_alpha)
-	# plus what re-anchoring moved that the drawing has not followed yet (receive_slip).
-	var server_tick_now := float(clock.received_tick()) + clampf(alpha, -1.0, 2.0) \
-		+ clock.receive_slip()
-
-	interpolator.draw_frame(registry.all(), server_tick_now, minf(elapsed, 0.25))
+	_net_frame.interpolate(self, alpha)
 
 
 ## Applies a snapshot payload. Client side.
+# native-twin: GSSimNetPackets.receive_snapshot
 func receive_snapshot(payload: PackedByteArray) -> GSResult:
-	if latency.delaying():
-		latency.hold(_apply_snapshot.bind(payload))  # perf-lint: allow dynamic_call only while the simulated-latency shim delays
-		return GSResult.success(true)
-	return _apply_snapshot(payload)
+	return _packets.receive_snapshot(self, payload, GSResult)
 
 
+# native-twin: GSSimNetPackets.apply_snapshot
 func _apply_snapshot(payload: PackedByteArray) -> GSResult:
-	var started := Time.get_ticks_usec()
-	var result := _receive_snapshot(payload)
-	if result.ok:
-		_snapshot_heard_tick = clock.input_tick()
-	_perf_snapshot_usec += Time.get_ticks_usec() - started
-	_perf_snapshots += 1
-	return result
+	return _packets.apply_snapshot(self, payload.size(), GSNetReader.new(payload), GSResult, GSNetCostProbe,
+		GSNetRegistry.ID_BITS)
 
 
 ## Reconciles every predicted entity against the newest snapshot read for it since the last flush. Needed only with [member GSNetConfig.reconcile_once_per_frame]; [method client_tick] and [method interpolate_frame] call it.
+# native-twin: GSSimNetFrame.flush
 func flush_reconcile() -> void:
-	if _pending_reconcile.is_empty():
-		return
-	if _replays_held():
-		_hold_reconciles()
-		return
-	var started := Time.get_ticks_usec()
-	var waiting := _pending_reconcile
-	_pending_reconcile = _reconcile_spare
-	_roster.flush_reconciles(self, waiting)
-	waiting.clear()
-	_reconcile_spare = waiting
-	_note_flush_cost(Time.get_ticks_usec() - started)
+	_net_frame.flush(self, REPLAY_FREE_USEC, REPLAY_HOLD_MAX_USEC)
 
 
 func _forget_entity(net_id: int) -> void:
@@ -527,78 +388,22 @@ func _forget_entity(net_id: int) -> void:
 
 
 ## Sends a message to a peer, or to everyone when [param peer_id] is 0.
+# native-twin: GSSimNetPackets.send
 func send(message: GSNetMessage, peer_id: int = 0) -> GSResult:
-	if not send_fn.is_valid():
-		return GSResult.fail(
-			GSError.CODE_STATE, "No send function is set."
-		)
-
-	var writer := GSNetWriter.new()
-	var encoded := messages.encode(message, writer)
-
-	if not encoded.ok:
-		return encoded
-
-	var payload := writer.to_bytes()
-	send_fn.call(peer_id, payload, messages.delivery_of(message.type_name()))  # perf-lint: allow dynamic_call the transport is a Callable the game supplies
-	stats.note_sent(payload.size(), 1)
-	GSNetCostProbe.note(message.type_name(), GSNetCostProbe.OUT, payload.size())
-
-	return GSResult.success(payload.size())
+	return _packets.send(self, message, peer_id, GSNetWriter.new(), GSResult, GSNetCostProbe)
 
 
 ## Decodes and dispatches an incoming message payload.
 ##
 ## Rate-limited per peer on the server: every client message costs work.
+# native-twin: GSSimNetPackets.receive
 func receive(payload: PackedByteArray, from_peer_id: int) -> GSResult:
-	if latency.delaying():
-		latency.hold(_receive_now.bind(payload, from_peer_id))  # perf-lint: allow dynamic_call only while the simulated-latency shim delays
-		return GSResult.success(true)
-	return _receive_now(payload, from_peer_id)
+	return _packets.receive(self, payload, from_peer_id, GSResult)
 
 
+# native-twin: GSSimNetPackets.receive_now
 func _receive_now(payload: PackedByteArray, from_peer_id: int) -> GSResult:
-	stats.note_received(payload.size())
-
-	if is_server:
-		if payload.size() > config.max_client_payload:
-			stats.note_decode_failure()
-			return GSResult.fail(
-				GSError.CODE_INVALID,
-				"Payload from a client is too large.",
-				"%d bytes from peer %d" % [payload.size(), from_peer_id]  # perf-lint: allow string_build error path
-			)
-
-		if not _message_limiter.allow(from_peer_id):
-			stats.note_rate_limited()
-			return GSResult.fail(
-				GSError.CODE_RATE_LIMITED,
-				"Peer is sending too fast.",
-				"peer %d" % from_peer_id  # perf-lint: allow string_build error path
-			)
-
-	var reader := GSNetReader.new(payload)
-	var decoded := messages.decode(reader, from_peer_id, is_server)
-
-	if not decoded.ok:
-		if decoded.code() == GSError.CODE_FORBIDDEN:
-			stats.note_direction_violation()
-		elif decoded.code() != GSError.CODE_VERSION:
-			# A refused schema is not a decode failure: it decoded, and said the two ends
-			# cannot play. It is reported through `peer_schema_refused`, not as noise.
-			stats.note_decode_failure()
-		return decoded
-
-	# Null is a message there is nothing to hand a game: a peer's schema table, a type this
-	# end does not have, or anything from a peer whose schema was refused. Not an error --
-	# a peer one build ahead sends exactly this, and must be able to.
-	if decoded.value == null:
-		GSNetCostProbe.note(&"schema", GSNetCostProbe.IN, payload.size())
-		return GSResult.success(false)
-
-	GSNetCostProbe.note(decoded.value.type_name(), GSNetCostProbe.IN, payload.size())
-	messages.dispatch(decoded.value)
-	return GSResult.success(true)
+	return _packets.receive_now(self, payload.size(), from_peer_id, GSNetReader.new(payload), GSResult, GSNetCostProbe)
 
 
 func describe() -> Dictionary:

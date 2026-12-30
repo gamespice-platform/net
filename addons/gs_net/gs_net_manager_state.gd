@@ -5,6 +5,8 @@ extends Node
 ## their own. Nothing here is used on its own.
 
 static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class_exists(&"GSSimNetGlue") else null
+static var _net_frame: Object = ClassDB.instantiate(&"GSSimNetFrame") if ClassDB.class_exists(&"GSSimNetFrame") else null
+static var _packets: Object = ClassDB.instantiate(&"GSSimNetPackets") if ClassDB.class_exists(&"GSSimNetPackets") else null
 
 const CHANNEL := "net"
 const SERVICE := &"gs_net_manager"

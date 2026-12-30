@@ -61,35 +61,9 @@ func _ledger_load(core: Object, loads: Array, peer_id: int, version: int) -> voi
 
 
 ## Sends [code]finish_ledger[/code]'s payloads and adds up what the script still reports.
+# native-twin: GSSimNetFrame.ledger_apply
 func _ledger_apply(result: Array, context: Dictionary) -> void:  # perf-lint: allow untyped_array the core's mixed result, once a snapshot tick
-	var edges: PackedInt64Array = result[3]
-	for at in range(0, edges.size(), 5):
-		GSNetBudget.log_starving(edges[at], edges[at + 1] != 0, edges[at + 2], edges[at + 3],
-			config.per_client_budget, edges[at + 4])
-	var cap := config.entity_cap()
-	var caps: PackedInt64Array = result[4]
-	for at in range(0, caps.size(), 2):
-		interest.note_cap(caps[at], caps[at + 1], cap, context)
-	var totals: PackedInt64Array = result[2]
-	snapshots_split += totals[0]
-	unchanged_listed += totals[1]
-	unchanged_bytes_saved += totals[2]
-	input_leads_sent += totals[3]
-	if not _warned_oversize and totals[4] >= 0:
-		_warn_oversize(totals[4], totals[5])
-	largest_part_bytes = maxi(largest_part_bytes, totals[6])
-	var to: PackedInt64Array = result[0]
-	var payloads: Array = result[1]  # perf-lint: allow untyped_array the core returns a plain VarArray
-	if to.is_empty():
-		return
-	stats.note_sent_many(totals[7], to.size(), totals[8])
-	var probing := GSNetCostProbe.active()
-	var index := 0
-	for payload: PackedByteArray in payloads:
-		send_fn.call(to[index], payload, GSNetMessage.Delivery.UNRELIABLE)  # perf-lint: allow dynamic_call the transport is a Callable the game supplies
-		index += 1
-		if probing:
-			GSNetCostProbe.note(&"snapshot", GSNetCostProbe.OUT, payload.size())
+	_net_frame.ledger_apply(self, result, context, GSNetBudget, GSNetCostProbe, GSNetMessage.Delivery.UNRELIABLE)
 
 
 ## Said once a run: an entity no part can hold.

@@ -93,7 +93,6 @@ addons/gs_net/replication/gs_net_registry.gd::<members>::untyped_array	3
 addons/gs_net/replication/gs_net_registry.gd::all::alloc	3
 addons/gs_net/replication/gs_net_registry.gd::change_owner::alloc	1
 addons/gs_net/replication/gs_net_registry.gd::describe::untyped_array	1
-addons/gs_net/replication/gs_net_registry.gd::owned_by::alloc	1
 addons/gs_net/replication/gs_net_registry.gd::predicted::alloc	1
 addons/gs_net/replication/gs_net_registry.gd::take_owned_by::alloc	1
 addons/gs_net/replication/gs_net_registry.gd::with_tag::alloc	1

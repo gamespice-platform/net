@@ -4,14 +4,11 @@ extends "gs_net_clock_timing.gd"
 ## [method GSNetClock.advance], a snapshot or a lead report. The numbers come back into the members the reads use. docs/native.md.
 
 static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class_exists(&"GSSimNetGlue") else null
+static var _frame: Object = ClassDB.instantiate(&"GSSimNetClockFrame") if ClassDB.class_exists(&"GSSimNetClockFrame") else null
 
 const NATIVE_CLASS := &"GSSimNetClock"
 
 var _native: RefCounted = null
-
-## Bits of a row's last column.
-const _STATE_CHANGED := 1
-const _NOTED := 2
 
 ## Kinds of a log line, as [code]net_clock.rs[/code] numbers them.
 enum { NOTE_DROPPED, NOTE_LOST_TIME, NOTE_SAMPLED, NOTE_SYNCED, NOTE_SNAPPED, NOTE_CAUGHT_UP, NOTE_FLOORED,
@@ -43,68 +40,6 @@ func _configure_native() -> void:
 # native-twin: GSSimNetGlue.lead_error
 func _lead_error_native() -> float:
 	return _glue.lead_error(self)
-
-
-func _sync_native(sampled: int, rtt: float, served: bool) -> void:
-	if _native_stale:
-		_configure_native()
-	_take_row(_native.call(&"sync_from_server", sampled, rtt, GSLog.enabled(GSLog.Level.TRACE, CHANNEL),
-		follow_engine_time, served, tick, _received_tick, _receive_slip, _slip))
-
-
-func _note_lead_native(produced: int, arrival_lead: int) -> void:
-	if _native_stale:
-		_configure_native()
-	_take_row(_native.call(&"note_input_lead", produced, arrival_lead, tick, _received_tick, _receive_slip, _slip))
-
-
-## [param frame] below 0 is a moment outside a physics step ([method GSNetClock.note_engine_time]).
-func _note_engine_native(frame: int, wall_usec: int, physics_frames: int, physics_rate: int, max_steps: int) -> void:
-	if _native_stale:
-		_configure_native()
-	_take_row(_native.call(&"note_engine", frame, wall_usec, physics_frames, physics_rate, max_steps,
-		tick, _received_tick, _receive_slip, _slip))
-
-
-## Takes one call's row into the members. Returns the ticks to run.
-func _take_row(row: PackedFloat64Array) -> int:
-	tick = int(row[1])
-	_received_tick = int(row[2])
-	_receive_slip = row[3]
-	_slip = row[4]
-	_slip_recovery = row[5]
-	_accumulator = row[6]
-	_pace = row[7]
-	_drift_scale = row[8]
-	_local_ticks = row[9]
-	_lead_target = row[10]
-	var changed := int(row[11])
-	if changed != 0:
-		_take_changes(changed)
-	return int(row[0])
-
-
-func _take_changes(changed: int) -> void:
-	if changed & _STATE_CHANGED:
-		var state: PackedFloat64Array = _native.call(&"state")
-		_rtt_ms = state[0]
-		_jitter_ms = state[1]
-		_arrival_jitter_ms = state[2]
-		_synced = state[3] != 0.0
-		_lead_live = state[4] != 0.0
-		_snap_count = int(state[5])
-		_catch_up_count = int(state[6])
-		_floor_count = int(state[7])
-		_lead_reports = int(state[8])
-		_lead_late_reports = int(state[9])
-		_last_arrival_lead = int(state[10])
-		_lost_seconds = state[11]
-		_lost_count = int(state[12])
-		_rtt_rejected = int(state[13])
-	if changed & _NOTED:
-		var notes: Array[PackedFloat64Array] = _native.call(&"notes")
-		for note in notes:
-			_log_note(note)
 
 
 ## Writes one of the library's log lines as the script writes its own.

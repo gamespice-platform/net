@@ -2,12 +2,7 @@
 # Baselines only shrink: scripts/<gate> --update lowers or drops entries and refuses to add.
 addons/gs_net/core/gs_net_clock_native.gd::_fields::unported_gdscript	6
 addons/gs_net/core/gs_net_clock_native.gd::_log_note::unported_gdscript	37
-addons/gs_net/core/gs_net_clock_native.gd::_note_engine_native::unported_gdscript	4
-addons/gs_net/core/gs_net_clock_native.gd::_note_lead_native::unported_gdscript	3
 addons/gs_net/core/gs_net_clock_native.gd::_noted::unported_gdscript	4
-addons/gs_net/core/gs_net_clock_native.gd::_sync_native::unported_gdscript	4
-addons/gs_net/core/gs_net_clock_native.gd::_take_changes::unported_gdscript	20
-addons/gs_net/core/gs_net_clock_native.gd::_take_row::unported_gdscript	14
 addons/gs_net/core/gs_net_clock_timing.gd::is_synced::unported_gdscript	1
 addons/gs_net/core/gs_net_clock_timing.gd::rtt_ms::unported_gdscript	1
 addons/gs_net/core/gs_net_config.gd::entity_cap::unported_gdscript	5
@@ -27,7 +22,6 @@ addons/gs_net/wire/gs_net_message.gd::type_name::unported_gdscript	1
 addons/gs_net/wire/gs_net_message_registry.gd::_compute_schema_hash::unported_gdscript	1
 addons/gs_net/wire/gs_net_message_registry.gd::_frame::unported_gdscript	3
 addons/gs_net/wire/gs_net_message_registry.gd::delivery_of::unported_gdscript	3
-addons/gs_net/wire/gs_net_message_registry.gd::dispatch::unported_gdscript	14
 addons/gs_net/wire/gs_net_message_registry.gd::peer_supports::unported_gdscript	3
 addons/gs_net/wire/gs_net_message_registry.gd::required_names::unported_gdscript	6
 addons/gs_net/wire/gs_net_message_registry.gd::schema_hash::unported_gdscript	5
