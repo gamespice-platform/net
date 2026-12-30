@@ -1,7 +1,7 @@
 class_name GSNetSnapshotBatch
 extends RefCounted
 ## GameSpice Sim's native snapshot batch ([code]GSSimSnapshotBatch[/code]): a client's whole-snapshot decode and push in one call, for remote entities whose per-entity work is data only. It does what GSSimNetReceive does for a remote one: decodes each behaviour's state into its properties and [code]_baseline[/code], calls [code]_net_state_applied[/code] (only where a value changed, with [member GSNetConfig.skip_unchanged_state_applied]), and pushes the interpolated values to [code]GSSimInterpolator[/code].
-## A predicted entity is held too with [member GSNetConfig.reconcile_once_per_frame] (API 44): its state is read under the prediction and the server's values wait in [method take_predicted] for the reconcile. [method apply_tail] does a part's list of unchanged entities the same way.
+## A predicted entity is held too with [member GSNetConfig.reconcile_once_per_frame] (API 44): its state is read under the prediction and the server's values wait in the library for the reconcile. A part's list of unchanged entities is applied the same way. gs-sim's [code]GSSimNetReceive[/code] drives both, and [method hold] is asked once per entity.
 ## An entity it does not hold (not seen yet, or with a change handler, a script-read declaration or [member GSNetBehaviour.batch_writes] off) and any body it cannot decode the script's way is left to the script, so errors, logs and counters stay the script's. Required, like the interpolator that makes it. docs/native.md.
 
 const CLASS := &"GSSimSnapshotBatch"
@@ -9,17 +9,13 @@ const CLASS := &"GSSimSnapshotBatch"
 var _native: Object
 ## net_id -> true: an entity that can never be held, not asked again until it is forgotten.
 var _never := {}
-## The arguments of [code]apply[/code], kept: ([code]bit, end bit, entities, id bits, tick[/code]).
-var _args := PackedInt64Array([0, 0, 0, 0, 0])
-## The arguments of [code]apply_tail[/code], kept: ([code]bit, end bit, id bits, tick, mark, most ids[/code]).
-var _tail_args := PackedInt64Array([0, 0, 0, 0, 0, 0])
 ## The [member GSNetConfig.skip_unchanged_state_applied] the library was last given, so a change at run time (a cvar) reaches it.
 var _skip := false
 ## The [member GSNetConfig.state_mirrors] the library was last given.
 var _mirrors_on := true
 ## Whether the library was last told to apply the predicted entities.
 var _predicts_on := false
-## Whether the last [method apply] or [method apply_tail] left anything in [method take_predicted].
+## Whether the last apply left predicted entities waiting (set by gs-sim).
 var predicted_waiting := false
 
 
@@ -34,64 +30,6 @@ static func create(config: GSNetConfig) -> GSNetSnapshotBatch:
 	batch._skip = config.skip_unchanged_state_applied
 	batch._native.set_skip_unchanged_hooks(batch._skip)
 	return batch
-
-
-## Applies entities of [param reader]'s snapshot at [param tick] for [param interpolator] (which holds the batch, so the batch keeps no reference to it) until one is not the batch's. Returns how many of [param left] are still to read, the reader at the first of them.
-func apply(interpolator: GSNetInterpolator, reader: GSNetReader, left: int, tick: int) -> int:
-	predicted_waiting = false
-	_match_config(interpolator.config)
-	interpolator._match_config()
-	var args := _args
-	args[0] = reader._bit_pos
-	args[1] = reader._end_bits
-	args[2] = left
-	args[3] = GSNetRegistry.ID_BITS
-	args[4] = tick
-	var out: PackedInt64Array = _native.apply(reader._bytes, args, interpolator._native)
-	if out.size() < 2 or out[1] >= left:
-		return left
-	reader._bit_pos = out[0]
-	predicted_waiting = out.size() > 2 and out[2] > 0
-	return out[1]
-
-
-## Tells the library of a config change at run time (a cvar).
-func _match_config(config: GSNetConfig) -> void:
-	if config.skip_unchanged_state_applied != _skip:
-		_skip = not _skip
-		_native.set_skip_unchanged_hooks(_skip)
-	if config.state_mirrors != _mirrors_on:
-		_mirrors_on = not _mirrors_on
-		_native.set_state_mirrors(_mirrors_on)
-	if config.reconcile_once_per_frame != _predicts_on:
-		_predicts_on = not _predicts_on
-		_native.set_apply_predicted(_predicts_on)
-
-
-## Applies the unchanged list at [param reader] (the tail of a snapshot part) at [param tick] to every entity held here, the reader left after the list: the unchanged list in one call.
-## Returns [code][bit position, ids listed, predicted entities waiting, then the ids not held][/code], the last for the script to apply. Empty, the reader untouched: a bad list.
-func apply_tail(interpolator: GSNetInterpolator, reader: GSNetReader, tick: int, mark: int, max_listed: int) -> PackedInt64Array:
-	predicted_waiting = false
-	_match_config(interpolator.config)
-	var args := _tail_args
-	args[0] = reader._bit_pos
-	args[1] = reader._end_bits
-	args[2] = GSNetRegistry.ID_BITS
-	args[3] = tick
-	args[4] = mark
-	args[5] = max_listed
-	var out: PackedInt64Array = _native.apply_tail(reader._bytes, args, interpolator._native)
-	if out.size() < 3:
-		return PackedInt64Array()
-	reader._bit_pos = out[0]
-	predicted_waiting = out[2] > 0
-	return out
-
-
-## The predicted entities applied since the last call: [code][net id, the server's values by property, ...][/code], for gs-sim's [code]queue_reconciles[/code].
-func take_predicted() -> Array:
-	predicted_waiting = false
-	return _native.take_predicted()
 
 
 ## Offers [param identity], just applied by the script, to the batch: held from the next snapshot on if all of it is the batch's to do.
@@ -153,7 +91,7 @@ func _rules(behaviour: GSNetBehaviour) -> PackedByteArray:
 	return rules
 
 
-## The net ids of remote entities the last [method apply] changed a value of, in wire order.
+## The net ids of remote entities the last apply changed a value of, in wire order.
 func last_changed() -> PackedInt64Array:
 	return _native.last_changed()
 

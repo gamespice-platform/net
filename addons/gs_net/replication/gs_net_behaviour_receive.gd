@@ -20,11 +20,6 @@ func read_state(reader: GSNetReader, tick: int, rewind: bool = false) -> GSResul
 	return GSResult.success(count)
 
 
-## What [method read_state] does for an entity a snapshot listed as unchanged: exactly a read of zero properties (see [code]docs/wire.md#unchanged-entities[/code]), so every consumer downstream sees what it saw for an empty body.
-func apply_unchanged(tick: int, rewind: bool = false) -> void:
-	_sim_codec.read_nothing(self, tick, rewind)
-
-
 ## Where a remote entity is at [param tick], from what the server last said: the last received [param
 ## property] carried along the last received [param velocity_property] (per second) for the ticks
 ## since, at most [member GSNetConfig.remote_extrapolation_sec].
