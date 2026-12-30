@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Security decisions worth not undoing
 
 - **Clients send inputs, never state.** A client that sent positions could send any position.

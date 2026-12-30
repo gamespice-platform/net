@@ -150,6 +150,18 @@ You can see it at work in these games:
 
 The whole collection is at [zeesgames.com](https://zeesgames.com).
 
+## Documentation
+
+- [`docs/api-levels.md`](docs/api-levels.md): What each GSNetApi.LEVEL added.
+- [`docs/history.md`](docs/history.md): The numbered bug list the code cites, and the unnumbered stories.
+- [`docs/native.md`](docs/native.md): The native snapshot core (on by default, falls back to GDScript): turning it off, installing and building it, what it keeps the same, what it costs.
+- [`docs/prediction.md`](docs/prediction.md): Determinism, reconciliation (inputs, holes, the newest input), absent-means-unchanged, the open max_rate gap, bumping a remote (measured, and the...
+- [`docs/replication.md`](docs/replication.md): The funnel, acked baselines, what stays owed until confirmed, the interest cache, what a snapshot costs, identities, and what is deliberately not...
+- [`docs/security.md`](docs/security.md): The security decisions worth not undoing.
+- [`docs/testing.md`](docs/testing.md): The three suites, what a green run here cannot see, the UDP relay, GDScript traps.
+- [`docs/timelines.md`](docs/timelines.md): The three timelines, drift and catch-up, the input lead the server reports, the receive timeline, the render time and the delay in snapshots,...
+- [`docs/wire.md`](docs/wire.md): Bit format, derived message ids and framing, the schema exchange, the rule for changing a message, unreliable-means-unordered, snapshot parts and...
+
 ## Status
 
 GameSpice is still a big work in progress and in active development. A lot of it works, but it is not ready yet.

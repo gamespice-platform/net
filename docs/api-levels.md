@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # API levels
 
 `GSNetApi.LEVEL` (`addons/gs_net/gs_net_api.gd`) goes up by one when a game can call something new. Add a row here with each raise.

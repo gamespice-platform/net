@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # History
 
 The numbered bug list. Code comments cite these numbers (`#17`), so the numbering is kept, gaps included (there was never a #11). Each rule they left is in the topic docs; this is how each looked when it happened, so it can be recognised if it comes back. Every one passed the parse check.

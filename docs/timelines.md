@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Timelines: the clock and the interpolator
 
 ## Three timelines, not one

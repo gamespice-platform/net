@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Testing
 
 The family's method is in [docs/testing.md](../../../docs/testing.md); this is what is specific here.

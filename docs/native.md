@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # The native snapshot core
 
 GameSpice Sim's `GSSimNetCore` is now required and is the only send path: `GSNetConfig.native`, `native_interest`, `native_reads` and the GDScript send are gone. What follows describes the C++ library it replaced, kept for its reasoning and measurements.
