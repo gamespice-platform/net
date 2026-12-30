@@ -10,7 +10,7 @@ func _send_snapshots(
 	tick: int, identities: Array[GSNetIdentity], phase: int = -1, period: int = 1
 ) -> void:
 	_last_snapshot_tick = tick
-	if not send_fn.is_valid() or (config.skip_idle_snapshots and not _peer_due(phase, period)):
+	if not send_fn.is_valid() or (config.skip_idle_snapshots and not _glue.peer_due(_peers, phase, period)):
 		snapshot_sent.emit(tick, 0)
 		return
 	# The clock read once for the whole snapshot, for interest's cache and every rate limit:
@@ -70,16 +70,6 @@ func _send_snapshots(
 
 ## [code]begin_snapshot[/code]'s read mode: the core reads every property from its behaviour itself.
 const _READS_NATIVE := 1
-
-
-## Whether any peer gets this snapshot: one at all, or, staggered, one on [param phase].
-func _peer_due(phase: int, period: int) -> bool:
-	if phase < 0:
-		return not _peers.is_empty()
-	for peer_id in _peers:
-		if posmod(peer_id, period) == phase:
-			return true
-	return false
 
 
 ## The threads the core builds this snapshot on; 0 is the calling one.
