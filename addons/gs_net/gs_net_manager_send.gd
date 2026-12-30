@@ -23,13 +23,6 @@ func _send_ranked(
 		GSNetCostProbe, GSNetCostProbe.OUT, GSNetMessage.Delivery.UNRELIABLE)
 
 
-## The threads the core builds this snapshot on; 0 is the calling one.
-func _snapshot_workers() -> int:
-	if config.snapshot_workers == 0 or not GSParallel.available():
-		return 0
-	return GSParallel.resolve_workers(config.snapshot_workers)
-
-
 ## The snapshot core, made for the first snapshot unless a game installed its own.
 # native-twin: GSSimNetGlue.core_for_snapshot
 func _core_for_snapshot() -> Object:

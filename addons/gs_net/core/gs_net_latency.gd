@@ -5,6 +5,8 @@ extends RefCounted
 ## (seconds) unless the server's `sv_allow_client_latency` is 0. The host wires the cvars (no console here):
 ## [method bind_client_cvar], [method bind_server_cvar], [method follow_cvars].
 
+static var _queue_native: Object = ClassDB.instantiate(&"GSSimNetLatency") if ClassDB.class_exists(&"GSSimNetLatency") else null
+
 const CVAR_BASELINE := "cl_latency_baseline"
 const CVAR_ALLOW := "sv_allow_client_latency"
 ## Default for [member max_seconds].
@@ -54,16 +56,15 @@ func busy() -> bool:
 
 
 ## Holds [param action] for [method effective] seconds.
+# native-twin: GSSimNetLatency.hold
 func hold(action: Callable) -> void:
-	_queue.append([_now + _effective, action])
+	_queue_native.hold(self, action)
 
 
 ## Moves the clock on and runs what has come due, in order.
+# native-twin: GSSimNetLatency.advance
 func advance(delta: float) -> void:
-	_now += delta
-	while not _queue.is_empty() and _queue[0][0] <= _now:
-		var entry: Array = _queue.pop_front()
-		(entry[1] as Callable).call()
+	_queue_native.advance(self, delta)
 
 
 ## Packets still held.

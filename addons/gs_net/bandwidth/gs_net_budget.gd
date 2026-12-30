@@ -4,6 +4,8 @@ extends RefCounted
 ## Per-client bandwidth budget with a priority accumulator. [b]The problem.[/b] Interest management
 ## decides [i]what[/i] a client could receive.
 
+static var _tables: Object = ClassDB.instantiate(&"GSSimNetTables") if ClassDB.class_exists(&"GSSimNetTables") else null
+
 const CHANNEL := "net.budget"
 
 ## Per-peer state: accumulators and spending.
@@ -54,20 +56,6 @@ class PeerBudget extends RefCounted:
 			starved_this_tick, total_starved, 1.0 if was_starving else 0.0,
 		])
 
-	func _read_ledger() -> void:
-		var c: PackedFloat64Array = _ledger.export_ledger(peer_id)
-		_ledger = null
-		if c.size() != 8:
-			return
-		bytes_this_second = int(c[0])
-		packets_this_second = int(c[1])
-		window_started_ms = int(c[2])
-		bytes_per_sec = c[3]
-		packets_per_sec = c[4]
-		starved_this_tick = int(c[5])
-		total_starved = int(c[6])
-		was_starving = c[7] != 0.0
-
 
 var config: GSNetConfig
 
@@ -86,24 +74,16 @@ func _init(p_config: GSNetConfig) -> void:
 
 ## The peer's record, with [member PeerBudget.accumulators] and [member PeerBudget.starved_ticks]
 ## current (written back from the native core if it holds them).
+# native-twin: GSSimNetTables.for_peer
 func for_peer(peer_id: int) -> PeerBudget:
-	var budget := record(peer_id)
-	if budget._native != null:
-		budget._native.export_budget(peer_id, budget.accumulators, budget.starved_ticks)
-		budget._native = null
-	return budget
+	return _tables.for_peer(self, peer_id)
 
 
 ## The peer's record without writing the native core's budget back: for the counters only.
 ## Its two dictionaries may be stale (see [member PeerBudget._native]).
+# native-twin: GSSimNetTables.record
 func record(peer_id: int) -> PeerBudget:
-	var budget: PeerBudget = _peers.get(peer_id)
-	if budget == null:
-		budget = PeerBudget.new(peer_id)
-		_peers[peer_id] = budget
-	elif budget._ledger != null:
-		budget._read_ledger()
-	return budget
+	return _tables.record(self, peer_id)
 
 
 ## Takes the peer's counters back from the native core, if it has a record; its next send loads them again.
@@ -118,79 +98,13 @@ func forget_peer(peer_id: int) -> void:
 
 ## Grows every candidate's accumulator, then returns them in send order. [param scores] maps net_id to
 ## this tick's relevance, from the interest strategy.
+# native-twin: GSSimNetTables.accumulate
 func accumulate(
 	peer_id: int,
 	candidates: Array[GSNetIdentity],
 	scores: Dictionary
 ) -> Array[GSNetIdentity]:
-	var budget := for_peer(peer_id)
-
-	for identity in candidates:
-		var score := float(scores.get(identity.net_id, identity.priority))
-		var current := float(budget.accumulators.get(identity.net_id, 0.0))
-
-		var waited := int(budget.starved_ticks.get(identity.net_id, 0)) + 1
-		budget.starved_ticks[identity.net_id] = waited
-
-		budget.accumulators[identity.net_id] = current \
-			+ maxf(score, 0.0) + _starvation_boost(waited)
-
-	return _by_accumulator(candidates, budget.accumulators)
-
-
-
-## [param candidates], highest accumulator first.
-static func _by_accumulator(
-	candidates: Array[GSNetIdentity], accumulators: Dictionary
-) -> Array[GSNetIdentity]:
-	var ordered: Array[GSNetIdentity] = []
-	_order_into(candidates, accumulators, ordered)
-	return ordered
-
-
-## [method _by_accumulator] into [param ordered], typed or not: as the caller has it.
-static func _order_into(
-	candidates: Array, accumulators: Dictionary, ordered: Array
-) -> void:
-	var count := candidates.size()
-	if count == 0:
-		return
-	var values := PackedFloat64Array()
-	values.resize(count)
-	for i in count:
-		values[i] = maxf(0.0, float(accumulators.get(candidates[i].net_id, 0.0)))
-	_order_values_into(candidates, values, ordered)
-
-
-## The sort of [method _order_into], for a caller that already has the values.
-static func _order_values_into(candidates: Array, values: PackedFloat64Array, ordered: Array) -> void:
-	var count := candidates.size()
-	if count == 0:
-		return
-	var index_bits := 1
-	while (1 << index_bits) < count:
-		index_bits += 1
-	var low := (1 << index_bits) - 1
-	var keys := values.to_byte_array().to_int64_array()
-	for i in count:
-		# Descending by value, then ascending by index: the value's bits inverted (still
-		# non-negative, since the sign bit is clear) and the index as it is.
-		keys[i] = ((0x7FFFFFFFFFFFFFFF - keys[i]) & ~low) | i
-	keys.sort()
-	ordered.resize(count)
-	for i in count:
-		ordered[i] = candidates[keys[i] & low]
-
-
-## Extra priority for an entity that has waited too long. [b]The accumulator alone does not bound
-## starvation tightly enough.[/b] It guarantees everything is sent *eventually* — an entity gaining 0.1
-## a tick against one gaining 10 does win, after a hundred ticks.
-func _starvation_boost(waited_ticks: int) -> float:
-	if waited_ticks <= starvation_ticks:
-		return 0.0
-
-	var over := float(waited_ticks - starvation_ticks)
-	return over * over * starvation_weight
+	return _tables.accumulate(self, peer_id, candidates, scores)
 
 
 ## Snapshots an entity may go unsent before its priority starts climbing.
@@ -221,23 +135,14 @@ func can_spend(peer_id: int, bytes: int) -> bool:
 	if config.per_client_budget <= 0:
 		return true
 
-	var budget := record(peer_id)
-	_roll_window(budget)
-
-	return budget.bytes_this_second + bytes <= config.per_client_budget
+	_tables.roll(self, peer_id)
+	return record(peer_id).bytes_this_second + bytes <= config.per_client_budget
 
 
-## Bytes still available to this peer this second.
+## Bytes still available to this peer this second; a megabyte when the budget is unlimited.
+# native-twin: GSSimNetTables.remaining
 func remaining(peer_id: int) -> int:
-	if config.per_client_budget <= 0:
-		# A caller comparing against this needs a number, not a special case. One
-		# megabyte is effectively unlimited for a single tick.
-		return 1 << 20
-
-	var budget := record(peer_id)
-	_roll_window(budget)
-
-	return maxi(0, config.per_client_budget - budget.bytes_this_second)
+	return _tables.remaining(self, peer_id)
 
 
 ## Whether another packet may be sent this second.
@@ -245,50 +150,19 @@ func can_send_packet(peer_id: int) -> bool:
 	if config.per_client_packet_rate <= 0:
 		return true
 
-	var budget := record(peer_id)
-	_roll_window(budget)
-
-	return budget.packets_this_second < config.per_client_packet_rate
+	_tables.roll(self, peer_id)
+	return record(peer_id).packets_this_second < config.per_client_packet_rate
 
 
+# native-twin: GSSimNetTables.note_packet
 func note_packet(peer_id: int, bytes: int) -> void:
-	var budget := record(peer_id)
-	_roll_window(budget)
-
-	budget.packets_this_second += 1
-	budget.bytes_this_second += bytes
-
-
-## Rolls the one-second window when it expires. A hard window rather than a token bucket: bandwidth
-## here is a fairness mechanism between entities, not a shaping mechanism against a link, and a window
-## is easier to read in a report than a bucket level.
-func _roll_window(budget: PeerBudget) -> void:
-	var now := snapshot_now_ms if snapshot_now_ms >= 0 else Time.get_ticks_msec()
-	var elapsed := now - budget.window_started_ms
-
-	if elapsed < 1000:
-		return
-
-	var seconds := float(elapsed) / 1000.0
-	budget.bytes_per_sec = float(budget.bytes_this_second) / seconds
-	budget.packets_per_sec = float(budget.packets_this_second) / seconds
-
-	budget.bytes_this_second = 0
-	budget.packets_this_second = 0
-	budget.window_started_ms = now
+	_tables.note_packet(self, peer_id, bytes)
 
 
 ## Clears the per-tick starvation counter. Call at the start of each snapshot.
+# native-twin: GSSimNetTables.begin_tick
 func begin_tick(peer_id: int) -> void:
-	var budget := record(peer_id)
-	var starving := budget.starved_this_tick > 0
-
-	if starving != budget.was_starving:
-		log_starving(peer_id, starving, budget.starved_this_tick, budget.bytes_this_second,
-			config.per_client_budget, budget.total_starved)
-		budget.was_starving = starving
-
-	budget.starved_this_tick = 0
+	_tables.begin_tick(self, peer_id)
 
 
 ## The log line of a peer whose budget ran out ([param starving]) or keeps up again.
@@ -315,8 +189,8 @@ func describe_peer(peer_id: int) -> Dictionary:
 	if not _peers.has(peer_id):
 		return {}
 
+	_tables.roll(self, peer_id)
 	var budget := for_peer(peer_id)
-	_roll_window(budget)
 
 	return {
 		"peer": peer_id,

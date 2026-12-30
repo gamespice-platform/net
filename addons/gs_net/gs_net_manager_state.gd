@@ -6,6 +6,7 @@ extends Node
 
 static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class_exists(&"GSSimNetGlue") else null
 static var _net_frame: Object = ClassDB.instantiate(&"GSSimNetFrame") if ClassDB.class_exists(&"GSSimNetFrame") else null
+static var _tables: Object = ClassDB.instantiate(&"GSSimNetTables") if ClassDB.class_exists(&"GSSimNetTables") else null
 static var _packets: Object = ClassDB.instantiate(&"GSSimNetPackets") if ClassDB.class_exists(&"GSSimNetPackets") else null
 
 const CHANNEL := "net"
@@ -279,9 +280,11 @@ var _message_limiter: GSRateLimiter = null
 ## When [method interpolate_frame] last ran, for the interpolation buffer's rate limit.
 var _last_frame_usec: int = 0
 
+## The first live entity [param peer_id] owns, or null.
+# native-twin: GSSimNetTables.observer
 func _observer_for(peer_id: int) -> GSNetIdentity:
-	var owned := registry.owned_by(peer_id)
-	return owned[0] if not owned.is_empty() else null
+	return _tables.observer(self, peer_id)
+
 
 
 func _delayed_send(peer_id: int, payload: PackedByteArray, delivery: GSNetMessage.Delivery) -> void:

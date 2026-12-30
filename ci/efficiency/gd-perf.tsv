@@ -1,9 +1,6 @@
 # gd-perf
 # Baselines only shrink: scripts/<gate> --update lowers or drops entries and refuses to add.
 addons/gs_net/bandwidth/gs_net_budget.gd::<members>::untyped_array	2
-addons/gs_net/bandwidth/gs_net_budget.gd::_by_accumulator::untyped_array	1
-addons/gs_net/bandwidth/gs_net_budget.gd::_order_into::untyped_array	1
-addons/gs_net/bandwidth/gs_net_budget.gd::_order_values_into::untyped_array	1
 addons/gs_net/bandwidth/gs_net_budget.gd::accumulate::untyped_array	1
 addons/gs_net/bandwidth/gs_net_budget.gd::describe_peer::untyped_array	1
 addons/gs_net/core/gs_net_clock.gd::adopt_tick_rate::alloc	1

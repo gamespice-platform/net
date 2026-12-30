@@ -473,7 +473,7 @@ func _test_budget() -> void:
 		many.append(entity)
 		accumulators[entity.net_id] = [0.0, 1.0, 1.0, 0.25, 3.5e6, 1e-9][i % 6] * float(1 + i % 7) \
 			if i % 5 != 0 else rng.randf_range(0.0, 50.0)
-	var by_bits := GSNetBudget._by_accumulator(many, accumulators)
+	var by_bits := budget.accumulate(3, many, accumulators)
 	var descending := true
 	for i in range(1, by_bits.size()):
 		if float(accumulators[by_bits[i - 1].net_id]) < float(accumulators[by_bits[i].net_id]):

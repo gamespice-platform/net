@@ -29,15 +29,14 @@ var _all_dirty := true
 ## Rises whenever [member _by_id] changes, so a walk can tell in one read that nothing left the table under it.
 var _changes := 0
 
-## gs-sim's walk over a list for freed members.
-static var _roster: Object = ClassDB.instantiate(&"GSSimNetServerTick") if ClassDB.class_exists(&"GSSimNetServerTick") else null
+## gs-sim's reads of this table.
+static var _tables: Object = ClassDB.instantiate(&"GSSimNetTables") if ClassDB.class_exists(&"GSSimNetTables") else null
 
-const _Statics := preload("gs_net_behaviour_statics.gd")
 ## [method predicted]'s list, and the [member _changes] and predicted version it was built at.
 var _predicted: Array[GSNetIdentity] = []
 var _predicted_at := -1
 var _predicted_version := -1
-## [method simulated]'s list, and the [member _changes] and layout version it was built at.
+## The entities with a behaviour that defines [code]_net_simulate[/code], and the [member _changes] and layout version it was built at.
 var _simulated: Array[GSNetIdentity] = []
 var _simulated_at := -1
 var _simulated_layout := -1
@@ -238,15 +237,10 @@ func change_owner(net_id: int, new_peer_id: int) -> GSResult:
 	return GSResult.success(identity)
 
 
+## The entity [param net_id] names, or null. One whose node was freed without being unregistered is dropped here.
+# native-twin: GSSimNetTables.identity
 func get_identity(net_id: int) -> GSNetIdentity:
-	var identity: GSNetIdentity = _by_id.get(net_id)
-	# An identity whose node was freed without unregistering would be a dangling
-	# reference. Cleaning up here keeps a missed despawn from becoming a crash.
-	if identity != null and not is_instance_valid(identity):
-		_by_id.erase(net_id)
-		_table_changed()
-		return null
-	return identity
+	return _tables.identity(self, net_id)
 
 
 func has(net_id: int) -> bool:
@@ -255,33 +249,9 @@ func has(net_id: int) -> bool:
 
 ## Every identity still worth walking, and the freed ones dropped as they are found. The same array until the registry
 ## changes: read it, do not change it.
+# native-twin: GSSimNetTables.all
 func all() -> Array[GSNetIdentity]:
-	if not _all_dirty:
-		if _roster.all_live(_all):
-			return _all
-	var out: Array[GSNetIdentity] = []
-	var stale: Array[int] = []
-
-	for net_id in _by_id:
-		# Untyped, so the assignment itself cannot be the error being guarded against.
-		var found: Variant = _by_id[net_id]
-
-		if not is_instance_valid(found):
-			stale.append(int(net_id))
-			continue
-
-		out.append(found as GSNetIdentity)
-
-	for net_id in stale:
-		_by_id.erase(net_id)
-		_table_changed()
-		GSLog.debug(CHANNEL, "dropped an entity that was freed without being unregistered", {
-			"net_id": net_id,
-		})
-
-	_all = out
-	_all_dirty = false
-	return out
+	return _tables.all(self)
 
 
 func ids() -> PackedInt64Array:
@@ -310,53 +280,9 @@ func with_tag(tag: String) -> Array[GSNetIdentity]:
 
 ## Entities the local peer predicts. The same array until one is added, freed or changes [member GSNetIdentity.predicted]:
 ## read it, do not change it.
+# native-twin: GSSimNetTables.predicted
 func predicted() -> Array[GSNetIdentity]:
-	if not _all_dirty and _predicted_at == _changes and _predicted_version == _Statics.predicted_version:
-		if _roster.all_live(_predicted):
-			return _predicted
-	var out: Array[GSNetIdentity] = []
-	for identity in all():
-		if identity.predicted:
-			out.append(identity)
-	_predicted = out
-	_predicted_at = _changes
-	_predicted_version = _Statics.predicted_version
-	return out
-
-
-## Those of [param everyone] ([method all]'s list) with a behaviour that defines [code]_net_simulate[/code], in the same
-## order: asking the rest is a call each per tick for nothing. The same array until an entity or its behaviours change.
-func simulated(everyone: Array[GSNetIdentity]) -> Array[GSNetIdentity]:
-	if _simulated_at == _changes and _simulated_layout == _Statics.layout_version:
-		return _simulated
-	var out: Array[GSNetIdentity] = []  # perf-lint: allow alloc only when an entity came, went or changed
-	for identity in everyone:
-		var own: Array[GSNetBehaviour] = []  # perf-lint: allow alloc as above
-		for behaviour in identity.behaviours:
-			if _simulates(behaviour.get_script()):
-				own.append(behaviour)
-		identity.simulate_behaviours = own
-		identity.asks_simulate = _asks(identity.get_script())
-		if not own.is_empty():
-			out.append(identity)
-	_simulated = out
-	_simulated_at = _changes
-	_simulated_layout = _Statics.layout_version
-	return out
-
-
-static func _asks(script: Script) -> bool:
-	var id := script.get_instance_id()
-	if not _Statics.asks_simulate.has(id):
-		_Statics.asks_simulate[id] = not GSNativeHooks.overrides(script, GSNetIdentity, ["can_simulate"]).is_empty()  # perf-lint: allow alloc once per identity script
-	return _Statics.asks_simulate[id]
-
-
-static func _simulates(script: Script) -> bool:
-	var id := script.get_instance_id()
-	if not _Statics.simulates.has(id):
-		_Statics.simulates[id] = not GSNativeHooks.overrides(script, GSNetBehaviour, ["_net_simulate"]).is_empty()  # perf-lint: allow alloc once per behaviour script
-	return _Statics.simulates[id]
+	return _tables.predicted(self)
 
 
 ## Removes and returns every entity a peer owned. What a disconnect calls.

@@ -5,10 +5,8 @@ addons/gs_net/core/gs_net_clock_native.gd::_log_note::unported_gdscript	37
 addons/gs_net/core/gs_net_clock_native.gd::_noted::unported_gdscript	4
 addons/gs_net/core/gs_net_clock_timing.gd::is_synced::unported_gdscript	1
 addons/gs_net/core/gs_net_clock_timing.gd::rtt_ms::unported_gdscript	1
-addons/gs_net/core/gs_net_config.gd::entity_cap::unported_gdscript	5
 addons/gs_net/core/gs_net_config.gd::history_samples::unported_gdscript	1
 addons/gs_net/core/gs_net_config.gd::position_bits::unported_gdscript	3
-addons/gs_net/core/gs_net_config.gd::ticks_per_snapshot::unported_gdscript	1
 addons/gs_net/core/gs_net_latency.gd::busy::unported_gdscript	1
 addons/gs_net/core/gs_net_latency.gd::delaying::unported_gdscript	1
 addons/gs_net/profile/gs_net_cost_probe.gd::_find::unported_gdscript	5

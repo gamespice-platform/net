@@ -1,3 +1,2 @@
 # frame-hazards
 # Baselines only shrink: scripts/<gate> --update lowers or drops entries and refuses to add.
-addons/gs_net/gs_net_manager.gd::_still_registered::alloc_array	1

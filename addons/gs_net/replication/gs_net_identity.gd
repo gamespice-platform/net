@@ -118,7 +118,7 @@ var predicted: bool = false:
 ## script overrides [method can_simulate] is asked instead ([member asks_simulate]).
 var simulates: bool = false
 
-## Whether [method can_simulate] is a subclass's own; [method GSNetRegistry.simulated] sets it.
+## Whether [method can_simulate] is a subclass's own; gs-sim sets it as it collects them.
 var asks_simulate: bool = false
 
 ## Tick this entity was spawned on.
@@ -319,7 +319,7 @@ func thaw_position() -> void:
 ## [GSNetHistory]'s list of the behaviours that add state to a sample, and how many [member behaviours] it was made from.
 var history_behaviours: Array[GSNetBehaviour] = []
 var history_seen: int = -1
-## The [member behaviours] whose script defines [code]_net_simulate[/code], as of the last [method GSNetRegistry.simulated].
+## The [member behaviours] whose script defines [code]_net_simulate[/code], as gs-sim's tick last collected them.
 var simulate_behaviours: Array[GSNetBehaviour] = []
 
 var _frozen_position: Vector3 = Vector3.ZERO

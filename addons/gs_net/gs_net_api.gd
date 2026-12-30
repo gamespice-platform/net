@@ -4,5 +4,5 @@ extends RefCounted
 ## game could call that did not exist before.
 
 # What each level added: docs/api-levels.md.
-const LEVEL := 52
+const LEVEL := 53
 const OLDEST := 1

@@ -6,6 +6,8 @@ extends GSConfig
 ## [constant GSNetManager.MAX_SNAPSHOT_PARTS]; it lives here so this file does not name the manager.
 const MAX_SNAPSHOT_PARTS := 16
 
+static var _tables: Object = ClassDB.instantiate(&"GSSimNetTables") if ClassDB.class_exists(&"GSSimNetTables") else null
+
 ## Everything configurable about netcode. Layered like every [GSConfig]: exported defaults, then a
 ## JSON file, then [code]GS_NET_*[/code] environment variables, then [code]--net-*[/code] arguments.
 
@@ -336,8 +338,9 @@ func validate() -> GSResult:
 
 
 ## Ticks between state broadcasts.
+# native-twin: GSSimNetTables.ticks_per_snapshot
 func ticks_per_snapshot() -> int:
-	return maxi(1, tick_rate / maxi(1, snapshot_rate))
+	return _tables.ticks_per_snapshot(self)
 
 
 ## Seconds between state broadcasts.
@@ -411,9 +414,6 @@ func snapshot_part_cap() -> int:
 
 ## The most entities one snapshot may name: the tighter of [member max_entities_per_snapshot] and
 ## [member max_tracked_entities], where 0 means "no limit" on either.
+# native-twin: GSSimNetTables.entity_cap
 func entity_cap() -> int:
-	if max_entities_per_snapshot <= 0:
-		return maxi(max_tracked_entities, 0)
-	if max_tracked_entities <= 0:
-		return max_entities_per_snapshot
-	return mini(max_entities_per_snapshot, max_tracked_entities)
+	return _tables.entity_cap(self)
