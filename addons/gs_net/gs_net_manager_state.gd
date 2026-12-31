@@ -134,6 +134,7 @@ var history: GSNetHistory = null
 var latency := GSNetLatency.new()
 
 ## peer_id -> GSNetInput.Buffer, on the server.
+var _buffer_type: Script = GSNetInput.Buffer
 var _input_buffers: Dictionary = {}
 
 ## Local input history, on a client.

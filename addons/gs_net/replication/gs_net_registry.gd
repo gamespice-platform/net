@@ -89,25 +89,6 @@ func with_tag(tag: String) -> Array[GSNetIdentity]:
 	return out
 
 
-## Removes and returns every entity a peer owned. What a disconnect calls.
-func take_owned_by(peer_id: int) -> Array[GSNetIdentity]:
-	var taken: Array[GSNetIdentity] = owned_by(peer_id)
-
-	for identity in taken:
-		unregister(identity.net_id)
-
-	_by_owner.erase(peer_id)
-	owners_version += 1
-
-	if not taken.is_empty():
-		GSLog.debug(
-			CHANNEL,
-			"released entities owned by a departing peer",
-			{"peer": peer_id, "count": taken.size()}
-		)
-
-	return taken
-
 
 func count() -> int:
 	return _by_id.size()

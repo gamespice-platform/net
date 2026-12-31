@@ -10,21 +10,6 @@ var _ledger_acks := PackedInt64Array()
 var _ledger_live: bool = false
 
 
-## The script paths read [member _acks] themselves: nothing waits for the core any more.
-func _ledger_off() -> void:
-	if _ledger_live:
-		_ledger_live = false
-		_ledger_acks.clear()
-		# Acks from here on never reach the core, so every peer is loaded again if it returns.
-		for peer_id in _peers:
-			budget.release_ledger(peer_id)
-
-
-## A peer added under an id the core may still hold: its next send loads it again.
-func _ledger_drop(peer_id: int) -> void:
-	budget.release_ledger(peer_id)
-
-
 ## Said once a run: an entity no part can hold.
 func _warn_oversize(net_id: int, bytes: int) -> void:
 	_warned_oversize = true

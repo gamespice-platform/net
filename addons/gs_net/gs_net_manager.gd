@@ -139,20 +139,6 @@ func start() -> GSResult:
 	return GSResult.success(self)
 
 
-## Sends this end's message schema to a peer, through [member send_fn]. See [method GSNetMessageRegistry.schema_payload].
-##
-## Automatic in [method add_peer] and [method start], over RELIABLE; call again once a late reliable route exists. Adopting twice is harmless. Decoding never waits for the table (wire ids derive from names); only the REQUIRED-type check does.
-func announce_schema(peer_id: int) -> bool:
-	if not send_fn.is_valid() or messages == null:
-		return false
-
-	var payload := messages.schema_payload()
-	send_fn.call(peer_id, payload, GSNetMessage.Delivery.RELIABLE)  # perf-lint: allow dynamic_call the transport is a Callable the game supplies
-	stats.note_sent(payload.size(), 1)
-	GSNetCostProbe.note(&"schema", GSNetCostProbe.OUT, payload.size())
-	return true
-
-
 func _on_peer_refused(peer_id: int, error: GSError) -> void:
 	GSLog.warn(CHANNEL, "peer cannot play with this schema", {
 		"peer": peer_id, "why": error.message, "detail": error.detail,
@@ -191,77 +177,6 @@ func stop() -> void:
 		history.clear()
 
 	GSLog.info(CHANNEL, "stopped")
-
-
-## Registers a connected peer. Server side.
-func add_peer(peer_id: int) -> void:
-	if _peers.has(peer_id):
-		return
-
-	_peers.append(peer_id)
-	_input_buffers[peer_id] = GSNetInput.Buffer.new(config.input_history_ticks)
-	_acks[peer_id] = 0
-	_acked_rings.erase(peer_id)
-	_ack_wired[peer_id] = false
-	_ledger_drop(peer_id)
-	_peer_added_tick[peer_id] = _last_snapshot_tick
-	_starved_ticks[peer_id] = 0
-
-	GSLog.debug(CHANNEL, "peer added", {"peer": peer_id})
-
-	if _running:
-		announce_schema(peer_id)
-
-
-## Removes a peer and everything it owned.
-func remove_peer(peer_id: int) -> Array[GSNetIdentity]:
-	_peers.erase(peer_id)
-	_input_buffers.erase(peer_id)
-	_acks.erase(peer_id)
-	_acked_rings.erase(peer_id)
-	_ack_wired.erase(peer_id)
-	_peer_added_tick.erase(peer_id)
-	_starved_ticks.erase(peer_id)
-	_last_inputs.erase(peer_id)
-	# Peer ids are reused: the next holder must not inherit this one's spent allowance.
-	if _message_limiter != null:
-		_message_limiter.reset(peer_id)
-
-	if messages != null:
-		messages.forget_peer(peer_id)
-
-	budget.forget_peer(peer_id)
-	interest.forget_peer(peer_id)
-	if _native != null:
-		_native.forget_peer(peer_id)
-
-	# Every behaviour that ever replicated to this peer holds a record of what it was believed
-	# to have; nothing else clears it, so a server churning players would leak one per behaviour.
-	for identity in registry.all():
-		for behaviour in identity.behaviours:
-			behaviour.forget_peer(peer_id)
-
-	var released := registry.take_owned_by(peer_id)
-
-	GSLog.debug(
-		CHANNEL, "peer removed", {"peer": peer_id, "entities": released.size()}
-	)
-
-	return released
-
-
-func peers() -> Array[int]:
-	return _peers.duplicate()
-
-
-func input_buffer_for(peer_id: int) -> GSNetInput.Buffer:
-	if not _input_buffers.has(peer_id):
-		_input_buffers[peer_id] = GSNetInput.Buffer.new(config.input_history_ticks)
-	return _input_buffers[peer_id]
-
-
-func local_inputs() -> GSNetInput.Buffer:
-	return _local_inputs
 
 
 ## Running totals of what a client spends on the network side of a frame, in wall-clock microseconds, for a readout or a benchmark to difference between two reads.
