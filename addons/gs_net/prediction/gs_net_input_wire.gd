@@ -3,7 +3,7 @@ extends RefCounted
 ## How the commands of one script are read when it declares its layout ([method GSNetInput._wire_layout]): the layout kept once per script,
 ## and GameSpice Sim's [code]GSSimInputRead[/code], which reads a packet's commands and sets their fields in one call. For a
 ## script that overrides [code]_read[/code] below the one declaring the layout, the script reads. docs/native.md.
-## [code]GSSimInputWire[/code] writes them the same way, once its bits are proven to be those of the script's own [code]_write[/code].
+## [code]GSSimInputWire[/code] writes the declared fields unless the command has its own codec.
 
 const CLASS := &"GSSimInputRead"
 const WRITER_CLASS := &"GSSimInputWire"
@@ -31,8 +31,6 @@ static func of(input: RefCounted) -> GSNetInputWire:
 	if wire == null:
 		wire = GSNetInputWire.new(input, script)  # perf-lint: allow alloc once per script, then cached
 		_found[script] = wire
-		if wire._describes and OS.is_debug_build():
-			wire._prove(script)
 		wire._find_writer(input, script)
 	return wire
 
@@ -100,31 +98,20 @@ func adopt(input: RefCounted, fresh: RefCounted) -> void:
 		input.set(head, fresh.get(head))  # perf-lint: allow dynamic_call without the library only
 
 
-## The native writer, kept only when it writes this script's commands to the bit as the script does: a [code]_write[/code] may clamp or skip what
-## a layout cannot say, so it is compared once per script, in every build. A command with [code]native_row()[/code] and
+## A command with [code]native_row()[/code] and
 ## [code]native_targets()[/code] is written from those.
 func _find_writer(input: RefCounted, script: Script) -> void:
 	if _reader == null or not _may_write or not ClassDB.class_exists(WRITER_CLASS):
 		return
 	var by_row := input.has_method(&"native_row") and input.has_method(&"native_targets")  # perf-lint: allow dynamic_call once per script, then cached
+	var base := script
+	while base.get_base_script() != null:
+		base = base.get_base_script()
+	if not by_row and GSNativeHooks.overridden(input, base, ["_write"], "custom input writer"):
+		return
 	var writer: Object = ClassDB.instantiate(WRITER_CLASS)  # perf-lint: allow dynamic_call once per script, then cached
 	if not writer.call(&"configure", layout, names, script, by_row):  # perf-lint: allow dynamic_call once per script, then cached
 		return
-	var random := RandomNumberGenerator.new()  # perf-lint: allow all once per script, then cached
-	random.seed = 2
-	for sample in 17:
-		var command := input
-		if sample > 0:
-			var bytes := PackedByteArray()  # perf-lint: allow all once per script, then cached
-			bytes.resize(96)
-			for i in bytes.size():
-				bytes[i] = random.randi() & 0xff
-			command = script.new()  # perf-lint: allow all once per script, then cached
-			read_one(bytes, command)
-		var by_hand := GSNetWriter.new(32)  # perf-lint: allow all once per script, then cached
-		command.call(&"write", by_hand)  # perf-lint: allow all once per script, then cached
-		if writer.call(&"write_one", command) != by_hand.to_bytes():  # perf-lint: allow dynamic_call once per script, then cached
-			return
 	_writer = writer
 
 
@@ -134,14 +121,6 @@ func read_fields(from: GSNetReader, input: RefCounted) -> void:
 	for row in names.size():
 		if fields.has(names[row]):
 			input.set_indexed(_paths[row], fields[names[row]])
-
-
-## Debug builds, once per script: a layout that reads random bits otherwise than the script's own [code]_read[/code] is an error, and the script reads.
-func _prove(script: Script) -> void:
-	var wrong := _differences(script, PackedByteArray())
-	if not wrong.is_empty():
-		push_error("GSNetInput: the _wire_layout() of %s reads otherwise than its _read(): %s. The script reads." % [script.resource_path, wrong])  # perf-lint: allow all once per script in debug builds, and in tests
-		_reader = null
 
 
 ## What a layout reads otherwise than the script's own [code]_read[/code] does, over [param input] as written and over random bits: property

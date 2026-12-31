@@ -12,6 +12,7 @@ static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class
 
 const CHANNEL := "net.predict"
 const _Statics := preload("../replication/gs_net_behaviour_statics.gd")
+var _layout_statics: Script = _Statics
 
 ## The library's answer to a reconcile: replayed ticks in the low 32 bits, then two flags.
 const _TICKS := 0xFFFFFFFF

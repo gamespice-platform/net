@@ -1,34 +1,20 @@
 @tool
 class_name GSNetInput
-extends RefCounted
+extends GSSimNetInput
 
 ## One tick's input from one player. Subclass it for your game's controls. [b]Inputs, not state.[/b] A
 ## client sends what the player did — "move forward, look here, fire" — never where it ended up.
 
-static var _member_cache: Dictionary[Script, Array] = {}
-
 ## gs-sim's reader and writer of a packet's commands.
 static var _batch: Object = ClassDB.instantiate(&"GSSimNetInputs") if ClassDB.class_exists(&"GSSimNetInputs") else null
 
-## Tick this input applies to.
-var tick: int = 0
-
-## Seconds this input covers. Usually one tick. Sent so the server can reject a client claiming an
-## oversized step, which would otherwise be a way to move further per tick than everyone else.
-var delta: float = 0.0
-
-
-func _write(_writer: GSNetWriter) -> void:
-	push_error("GSNetInput._write() was not overridden.")
+func _write(writer: GSNetWriter) -> void:
+	write_body(writer)
 
 
 ## Reads what [method _write] wrote. The default reads by [method _wire_layout].
 func _read(reader: GSNetReader) -> void:
-	var wire := GSNetInputWire.of(self)
-	if wire.names.is_empty():
-		push_error("GSNetInput._read() was not overridden.")
-	else:
-		wire.read_fields(reader, self)
+	read_body(reader)
 
 
 ## What [method _write] writes, as [method GSNetReader.read_fields] rows, with a property per row in [method _wire_names]
@@ -60,83 +46,12 @@ func _equals(_other: GSNetInput) -> bool:
 ## The default calls [code]neutralise()[/code] on each member that has one; override for plain
 ## fields, calling [code]super()[/code] first.
 func _neutralise() -> void:
-	for member_name: StringName in _member_names():
-		var member: Variant = get(member_name)
-		if member is Object and (member as Object).has_method(&"neutralise"):  # perf-lint: allow dynamic_call only for a silent player's input, members are the game's
-			(member as Object).call(&"neutralise")  # perf-lint: allow dynamic_call only for a silent player's input, members are the game's
-
-
-## This input's script variables that can hold an object, read once per script: a silent player's input
-## is neutralised every tick, and listing or trying every property each time cost more than the work.
-func _member_names() -> Array[StringName]:
-	var script: Script = get_script()
-	if _member_cache.has(script):
-		return _member_cache[script]
-	var names: Array[StringName] = []  # perf-lint: allow alloc once per script, then cached
-	for prop in get_property_list():
-		# An untyped variable is TYPE_NIL.
-		if int(prop["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE and int(prop["type"]) in [TYPE_OBJECT, TYPE_NIL]:
-			names.append(StringName(prop["name"]))  # perf-lint: allow alloc once per script, then cached
-	_member_cache[script] = names
-	return names
-
-
-func write(writer: GSNetWriter) -> void:
-	writer.write_uint(tick, 32)
-	# Quantised: a delta outside this range is not a real frame time, and accepting
-	# one lets a client claim a 10-second step and move accordingly.
-	writer.write_float_range(delta, 0.0, 0.5, 12)
-	_write(writer)
-
-
-func read(reader: GSNetReader) -> void:
-	tick = reader.read_uint(32)
-	delta = reader.read_float_range(0.0, 0.5, 12)
-	_read(reader)
-
-
-## Clamps the base fields, then the subclass's.
-func sanitise(tick_rate: int) -> void:
-	# A client's delta must be close to one tick. Larger means it is claiming more
-	# simulation than time has passed; smaller is harmless but pointless.
-	var nominal := 1.0 / float(maxi(1, tick_rate))
-	delta = clampf(delta, 0.0, nominal * 2.0)
-	_sanitise()
-
-
-## Rounds this input in place to exactly what the server will decode: written and read back through the
-## wire format. The server simulates on the rounded command; simulating on the raw one drifts on
-## every turning tick. By a layout it is read into a new command, so what is not sent has its default, as on the server.
-func round_trip() -> void:
-	var wire := GSNetInputWire.of(self)
-	if not wire.describes():
-		var in_place := GSNetWriter.new(32)
-		write(in_place)
-		read(GSNetReader.new(in_place.to_bytes()))
-		return
-	var fresh: GSNetInput = (get_script() as Script).new()
-	if wire.round_trip(self, fresh):
-		return
-	var writer := GSNetWriter.new(32)
-	write(writer)
-	fresh.read(GSNetReader.new(writer.to_bytes()))
-	wire.adopt(self, fresh)
+	neutral_body()
 
 
 ## A copy of this input with [method _neutralise] applied, for [param p_tick].
 func neutralised(p_tick: int) -> GSNetInput:
-	var copy: GSNetInput = (get_script() as Script).new()
-	var wire := GSNetInputWire.of(copy)
-	if not wire.copy(self, copy):
-		var writer := GSNetWriter.new(32)
-		write(writer)
-		if wire.is_native():
-			wire.read_one(writer.to_bytes(), copy)
-		else:
-			copy.read(GSNetReader.new(writer.to_bytes()))
-	copy.tick = p_tick
-	copy._neutralise()
-	return copy
+	return neutral_copy(p_tick) as GSNetInput
 
 
 func equals(other: GSNetInput) -> bool:
