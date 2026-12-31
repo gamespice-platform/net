@@ -1,10 +1,8 @@
 class_name GSNetBudget
-extends RefCounted
+extends GSSimNetBudget
 
 ## Per-client bandwidth budget with a priority accumulator. [b]The problem.[/b] Interest management
 ## decides [i]what[/i] a client could receive.
-
-static var _tables: Object = ClassDB.instantiate(&"GSSimNetTables") if ClassDB.class_exists(&"GSSimNetTables") else null
 
 const CHANNEL := "net.budget"
 
@@ -64,97 +62,12 @@ func _init(p_config: GSNetConfig) -> void:
 	config = p_config
 
 
-## The peer's record, with [member PeerBudget.accumulators] and [member PeerBudget.starved_ticks]
-## current (written back from the native core if it holds them).
-# native-twin: GSSimNetTables.for_peer
-func for_peer(peer_id: int) -> PeerBudget:
-	return _tables.for_peer(self, peer_id)
-
-
-## The peer's record without writing the native core's budget back: for the counters only.
-## Its two dictionaries may be stale (see [member PeerBudget._native]).
-# native-twin: GSSimNetTables.record
-func record(peer_id: int) -> PeerBudget:
-	return _tables.record(self, peer_id)
-
-
-## Takes the peer's counters back from the native core, if it has a record; its next send loads them again.
-func release_ledger(peer_id: int) -> void:
-	if _peers.has(peer_id):
-		record(peer_id)
-
-
-func forget_peer(peer_id: int) -> void:
-	_peers.erase(peer_id)
-
-
-## Grows every candidate's accumulator, then returns them in send order. [param scores] maps net_id to
-## this tick's relevance, from the interest strategy.
-# native-twin: GSSimNetTables.accumulate
-func accumulate(
-	peer_id: int,
-	candidates: Array[GSNetIdentity],
-	scores: Dictionary
-) -> Array[GSNetIdentity]:
-	return _tables.accumulate(self, peer_id, candidates, scores)
-
-
 ## Snapshots an entity may go unsent before its priority starts climbing.
 var starvation_ticks: int = 10
 
 ## How hard the starvation boost pushes. Higher bounds the wait tighter and gives
 ## nominal priority less say.
 var starvation_weight: float = 1.0
-
-
-## Records that an entity was sent, resetting its accumulator.
-func note_sent(peer_id: int, net_id: int, bytes: int) -> void:
-	var budget := for_peer(peer_id)
-	budget.accumulators[net_id] = 0.0
-	budget.starved_ticks[net_id] = 0
-	budget.bytes_this_second += bytes
-
-
-## Records an entity that could not be sent this tick.
-func note_starved(peer_id: int) -> void:
-	var budget := record(peer_id)
-	budget.starved_this_tick += 1
-	budget.total_starved += 1
-
-
-## Whether [param bytes] more may be sent to this peer this second.
-func can_spend(peer_id: int, bytes: int) -> bool:
-	if config.per_client_budget <= 0:
-		return true
-
-	_tables.roll(self, peer_id)
-	return record(peer_id).bytes_this_second + bytes <= config.per_client_budget
-
-
-## Bytes still available to this peer this second; a megabyte when the budget is unlimited.
-# native-twin: GSSimNetTables.remaining
-func remaining(peer_id: int) -> int:
-	return _tables.remaining(self, peer_id)
-
-
-## Whether another packet may be sent this second.
-func can_send_packet(peer_id: int) -> bool:
-	if config.per_client_packet_rate <= 0:
-		return true
-
-	_tables.roll(self, peer_id)
-	return record(peer_id).packets_this_second < config.per_client_packet_rate
-
-
-# native-twin: GSSimNetTables.note_packet
-func note_packet(peer_id: int, bytes: int) -> void:
-	_tables.note_packet(self, peer_id, bytes)
-
-
-## Clears the per-tick starvation counter. Call at the start of each snapshot.
-# native-twin: GSSimNetTables.begin_tick
-func begin_tick(peer_id: int) -> void:
-	_tables.begin_tick(self, peer_id)
 
 
 ## The log line of a peer whose budget ran out ([param starving]) or keeps up again.
@@ -182,7 +95,7 @@ func describe_peer(peer_id: int) -> Dictionary:
 		return {}
 
 	_tables.roll(self, peer_id)
-	var budget := for_peer(peer_id)
+	var budget: PeerBudget = for_peer(peer_id)
 
 	return {
 		"peer": peer_id,

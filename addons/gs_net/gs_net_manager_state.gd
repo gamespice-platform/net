@@ -4,9 +4,7 @@ extends GSSimNetManagerNode
 ## State and constants of [GSNetManager], in a base so the snapshot code can sit in files of
 ## their own. Nothing here is used on its own.
 
-static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class_exists(&"GSSimNetGlue") else null
 var _frame_cost: Script = GSFrameCost
-static var _tables: Object = ClassDB.instantiate(&"GSSimNetTables") if ClassDB.class_exists(&"GSSimNetTables") else null
 var _packet_log: Script = GSLog
 var _packet_result: Script = GSResult
 var _budget_script: Script = GSNetBudget
@@ -132,17 +130,8 @@ var history: GSNetHistory = null
 ## How a payload reaches a peer: [code]func(peer_id: int, payload: PackedByteArray, delivery: GSNetMessage.Delivery)[/code].
 ## A peer id of 0 means broadcast. Set by the host; without it the manager simulates but sends
 ## nothing, which is what a single-player or replay session wants.
-var send_fn: Callable = Callable():
-	get:
-		return _send_fn if not latency.delaying() else _delayed_send
-	set(value):
-		if value != _delayed_send:
-			_send_fn = value
-
 ## Artificial client latency (`cl_latency_baseline`), both directions. Idle unless [member GSNetLatency.requested] is set.
 var latency := GSNetLatency.new()
-
-var _send_fn: Callable = Callable()
 
 ## peer_id -> GSNetInput.Buffer, on the server.
 var _input_buffers: Dictionary = {}
@@ -159,10 +148,8 @@ var _pending_reconcile: Dictionary[int, Array] = {}
 var _reconcile_spare: Dictionary[int, Array] = {}
 
 ## gs-sim's loops over the peers' inputs, the entities and the waiting reconciles. A game's hooks run from inside them.
-var _roster: Object = ClassDB.instantiate(&"GSSimNetServerTick")
 
 ## Acks and the snapshot's way in (gs-sim).
-var _receive: Object = ClassDB.instantiate(&"GSSimNetReceive")
 
 ## Reconciliations a flush saved by keeping only the newest snapshot's, for [method describe].
 var _reconciles_coalesced: int = 0
@@ -283,23 +270,3 @@ var _message_limiter: GSRateLimiter = null
 
 ## When [method interpolate_frame] last ran, for the interpolation buffer's rate limit.
 var _last_frame_usec: int = 0
-
-## The first live entity [param peer_id] owns, or null.
-# native-twin: GSSimNetTables.observer
-func _observer_for(peer_id: int) -> GSNetIdentity:
-	return _tables.observer(self, peer_id)
-
-
-
-func _delayed_send(peer_id: int, payload: PackedByteArray, delivery: GSNetMessage.Delivery) -> void:
-	latency.hold(func() -> void:
-		if _send_fn.is_valid():
-			_send_fn.call(peer_id, payload, delivery))  # perf-lint: allow dynamic_call the transport is a Callable the game supplies
-
-
-## The ticks [param peer_id] has acknowledged lately: tick t sits at [code]t % size()[/code], an empty slot is -1, an empty
-## array means none recorded. Server side. The snapshot core reads it so a send is promoted when its
-## own snapshot was acked, not only when it is the newest ack: a view is synced only when its entity is collected.
-func acked_ring(peer_id: int) -> PackedInt64Array:
-	var ring: Variant = _acked_rings.get(peer_id)
-	return ring if ring != null else PackedInt64Array()

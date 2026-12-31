@@ -3,12 +3,6 @@ extends "gs_net_manager_ledger.gd"
 
 ## Which peers get a snapshot this tick, built by gs-sim's [code]GSSimNetCore[/code].
 
-## The snapshot core, made for the first snapshot unless a game installed its own.
-# native-twin: GSSimNetGlue.core_for_snapshot
-func _core_for_snapshot() -> Object:
-	return _glue.core_for_snapshot(self)
-
-
 ## Installs a snapshot core a game made itself (the methods of [code]GSSimNetCore[/code]); [param core] null goes back
 ## to GameSpice Sim's own. [param note] is what [method describe_lines] shows. Each core keeps its own record of what
 ## every peer was sent, so a new one sends everything again.
