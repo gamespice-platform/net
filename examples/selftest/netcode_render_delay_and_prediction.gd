@@ -41,9 +41,9 @@ func _test_render_delay() -> void:
 	client_d.spawner.register_factory(&"player", _build_player)
 
 	# Somebody else's entity — peer 3's — so this client interpolates it, never predicts it.
-	var spawned := server_d.spawner.spawn(&"player", 3, Transform3D.IDENTITY, 0)
+	var spawned: GSResult = server_d.spawner.spawn(&"player", 3, Transform3D.IDENTITY, 0)
 	var server_entity: GSNetIdentity = spawned.value if spawned.ok else null
-	var mirrored := client_d.spawner.spawn_remote(
+	var mirrored: GSResult = client_d.spawner.spawn_remote(
 		&"player", server_entity.net_id if server_entity != null else 0, 3,
 		Transform3D.IDENTITY, 0
 	) if server_entity != null else GSResult.fail(GSError.CODE_INVALID, "no server entity")
@@ -102,7 +102,7 @@ func _run_render_delay_legs(
 		for tick in range(start, start + 384):
 			server_d.server_tick(tick)
 			for payload in delivered:
-				var _applied := client_d.receive_snapshot(payload)
+				var _applied: GSResult = client_d.receive_snapshot(payload)
 			delivered.clear()
 
 			for quarter in range(4):
@@ -210,7 +210,7 @@ func _check_render_delay_stop(
 	for tick in range(1153, 1153 + 128):
 		server_d.server_tick(tick)
 		for payload in delivered:
-			var _applied := client_d.receive_snapshot(payload)
+			var _applied: GSResult = client_d.receive_snapshot(payload)
 		delivered.clear()
 		for quarter in range(4):
 			client_d.interpolate_frame(float(quarter) * 0.25)
@@ -260,7 +260,7 @@ func _test_lag_compensation() -> void:
 	# Rewind, test, restore.
 	var present := (target.entity as Node3D).global_position
 
-	var rewound := history.rewind([target], 10, 39, 0)
+	var rewound: GSResult = history.rewind([target], 10, 39, 0)
 	_check("rewound", rewound.ok)
 	_check(
 		"world moved to the past",
@@ -279,7 +279,7 @@ func _test_lag_compensation() -> void:
 	history.restore()
 
 	# An excessive claim is clamped, not honoured.
-	var excessive := history.rewind([target], 0, 39, 0)
+	var excessive: GSResult = history.rewind([target], 0, 39, 0)
 	_check("excessive rewind clamped", excessive.ok
 		and int((excessive.value as Dictionary)["ticks_back"]) <= config.max_rewind_ticks())
 	history.restore()
@@ -347,7 +347,7 @@ func _test_prediction() -> void:
 		client_movement.position.distance_to(server_movement.position) > 1.0)
 
 	# The server's answer for tick 10 arrives while the client is at tick 20.
-	var replayed := predictor.reconcile(
+	var replayed: GSResult = predictor.reconcile(
 		client_entity, 10, authoritative_at_10, buffer, 20, dt
 	)
 	_check("reconcile replayed the unacked ticks",
@@ -409,7 +409,7 @@ func _check_prediction_holes(
 		if input.tick < 14 or input.tick > 16:
 			holed.push(input)
 	# Its own predictor, so the counts the shared one is checked on below stay its own.
-	var across := GSNetPredictor.new(config).reconcile(holed_client, 10, holed_at_10, holed, 20, dt)
+	var across: GSResult = GSNetPredictor.new(config).reconcile(holed_client, 10, holed_at_10, holed, 20, dt)
 	var hole_gap := holed_client_movement.position.distance_to(holed_server_movement.position)
 	_check("a replay across a hole repeats the command before it, as the server did (%d ticks, %.4f m apart)" % [
 		int(across.value) if across.ok else -1, hole_gap],
@@ -425,7 +425,7 @@ func _check_prediction_holes(
 	for input in inputs:
 		if input.tick <= 12:
 			ahead.push(input)
-	var stopped := GSNetPredictor.new(config).reconcile(ahead_client, 10, authoritative_at_10, ahead, 14, dt)
+	var stopped: GSResult = GSNetPredictor.new(config).reconcile(ahead_client, 10, authoritative_at_10, ahead, 14, dt)
 	_check("a replay stops at the newest input rather than predict ticks not played (%d)" % (int(stopped.value) if stopped.ok else -1),
 		stopped.ok and int(stopped.value) == 2)
 	_out_of_tree(ahead_client)
@@ -442,7 +442,7 @@ func _check_prediction_edges(
 	var lonely := _in_tree(_make_entity(&"player", 2))
 	lonely.is_owner = true
 	lonely.is_authoritative = false
-	var short := predictor.reconcile(
+	var short: GSResult = predictor.reconcile(
 		lonely, 10, authoritative_at_10, starved, 20, dt
 	)
 	_check("a replay with no input history stops early",
@@ -454,7 +454,7 @@ func _check_prediction_edges(
 	untouched.is_authoritative = false
 	var untouched_movement := untouched.behaviours[0] as Movement
 	untouched_movement.position = Vector3(7.0, 0.0, 0.0)
-	var absent := predictor.reconcile(untouched, 10, {}, buffer, 20, dt)
+	var absent: GSResult = predictor.reconcile(untouched, 10, {}, buffer, 20, dt)
 	_check("an entity absent from the snapshot keeps its prediction",
 		absent.ok and int(absent.value) == 0
 			and untouched_movement.position.x == 7.0)
@@ -471,7 +471,7 @@ func _check_prediction_edges(
 	dead_movement.predicts = false
 	dead_movement.position = Vector3(9.0, 0.0, 0.0)
 	var unpredicted_before := int(predictor.describe()["unpredicted"])
-	var kept := predictor.reconcile(dead, 10, authoritative_at_10, buffer, 20, dt)
+	var kept: GSResult = predictor.reconcile(dead, 10, authoritative_at_10, buffer, 20, dt)
 	_check("a reconcile of an entity that is not predicting rewinds and replays nothing (%d ticks)" % int(kept.value),
 		kept.ok and int(kept.value) == 0
 			and dead_movement.position.is_equal_approx(authoritative_at_10[&"position"])
@@ -485,7 +485,7 @@ func _check_prediction_edges(
 	predictor._worst_error = 0.0
 	dead_movement.predicts = true
 	dead_movement.moves_body = true
-	var respawn := predictor.reconcile(dead, 10, respawned_at, buffer, 20, dt)
+	var respawn: GSResult = predictor.reconcile(dead, 10, respawned_at, buffer, 20, dt)
 	var after_respawn: Dictionary = predictor.describe()
 	_check("a respawn's move is not counted as a correction (worst %.2f m)" % predictor._worst_error,
 		respawn.ok and predictor._worst_error == 0.0

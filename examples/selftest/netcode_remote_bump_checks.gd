@@ -109,9 +109,9 @@ func _bump_drive(host: GSNetManager, guest: GSNetManager, bumper_s: Bumper, bump
 
 		for payload in wire:
 			guest.clock.tick = c
-			var _applied := guest.receive_snapshot(payload)
+			var _applied: GSResult = guest.receive_snapshot(payload)
 		wire.clear()
-		var _ack := host.receive_ack_payload(2, guest.encode_ack())
+		var _ack: GSResult = host.receive_ack_payload(2, guest.encode_ack())
 
 
 func _bump_obstacle_estimate(estimate: StringName, bumper_c: Bumper, pacer_s: Pacer, pacer_c: Pacer, bot_c: GSNetIdentity, guest: GSNetManager, dt: float) -> void:

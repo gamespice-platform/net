@@ -24,7 +24,7 @@ func _jitter_lead_run(one_way: float, jitter: float, seconds: float, seed_value:
 		var server_at := 1000 + frame
 		while not up.is_empty() and float(up[0][0]) <= now:
 			var packet: Array = up.pop_front()[1]
-			var _b := buffer.push_batch(packet)
+			var _b: GSResult = buffer.push_batch(packet)
 		if buffer.take(server_at) == null and frame >= settle:
 			out["starved"] = int(out["starved"]) + 1
 		var sample := buffer.take_lead_sample()
@@ -140,7 +140,7 @@ func _test_join_lead() -> void:
 		if clock.advance(1.0 / 60.0) > 0:
 			var input := DemoInput.new()
 			input.tick = clock.tick
-			var _pushed := buffer.push(input)
+			var _pushed: GSResult = buffer.push(input)
 		if frame == 0:
 			anchored = clock.tick - server_at
 		after = clock.tick - server_at

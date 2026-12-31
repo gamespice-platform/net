@@ -251,11 +251,11 @@ func _test_integration() -> void:
 	server.spawner.register_factory(&"player", _build_player)
 	client.spawner.register_factory(&"player", _build_player)
 
-	var spawned := server.spawner.spawn(&"player", 2, Transform3D.IDENTITY, 0)
+	var spawned: GSResult = server.spawner.spawn(&"player", 2, Transform3D.IDENTITY, 0)
 	_check("server spawned", spawned.ok)
 
 	var server_entity: GSNetIdentity = spawned.value
-	var mirrored := client.spawner.spawn_remote(
+	var mirrored: GSResult = client.spawner.spawn_remote(
 		&"player", server_entity.net_id, 2, Transform3D.IDENTITY, 0
 	)
 	_check("client mirrored the spawn", mirrored.ok)
@@ -305,7 +305,7 @@ func _test_integration() -> void:
 
 	_integration_stats_checks()
 	# Disconnect must release everything the peer owned.
-	var released := server.remove_peer(2)
+	var released: Array[GSNetIdentity] = server.remove_peer(2)
 	_check("peer removal released its entities", released.size() == 1)
 	_check("registry emptied", server.registry.count() == 0)
 	server._message_limiter.allow(3)
@@ -351,7 +351,7 @@ func _integration_link() -> void:
 		# The reliable route: the schema table, which the client decodes as a message.
 		# Never dropped -- a reliable channel is one that does not lose things.
 		if d != GSNetMessage.Delivery.UNRELIABLE:
-			var into := client.receive(payload, 1)
+			var into: GSResult = client.receive(payload, 1)
 			_check("the client adopts the server's schema table", into.ok)
 			return
 		_drop_next += 1
@@ -467,14 +467,14 @@ func _test_freed_entity() -> void:
 	registry.register(kept, 0, 1, config)
 	registry.register(freed, 0, 1, config)
 	var freed_id := freed.net_id
-	var walked := registry.all()
+	var walked: Array[GSNetIdentity] = registry.all()
 	_check("all() hands back the same list while nothing changed (no array a frame)", registry.all() == walked and is_same(registry.all(), walked))
 	freed.get_parent().free()
 
 	var errors := EngineErrors.new()
 	OS.add_logger(errors)
-	var dropped := registry.unregister(freed_id)
-	var after_free := registry.all()
+	var dropped: GSResult = registry.unregister(freed_id)
+	var after_free: Array[GSNetIdentity] = registry.all()
 	_check("after an unregister, a new list without it; the old one untouched (%d, %d)" % [after_free.size(), walked.size()],
 		not is_same(after_free, walked) and after_free.size() == 1 and after_free[0] == kept and walked.size() == 2)
 	registry.clear()
@@ -530,8 +530,8 @@ func _test_unregistered_mid_tick() -> void:
 	var victim_movement: Movement = victim_identity.behaviours[0]
 	victim_movement.moves_body = true
 	victim_movement.velocity = Vector3(1.0, 0.0, 0.0)
-	var _a := host.registry.register(remover_identity, 0, 1, host.config)
-	var _b := host.registry.register(victim_identity, 0, 1, host.config)
+	var _a: GSResult = host.registry.register(remover_identity, 0, 1, host.config)
+	var _b: GSResult = host.registry.register(victim_identity, 0, 1, host.config)
 	remover_identity.behaviours = [remover]
 	remover.host = host
 	remover.victim = victim_identity
@@ -567,7 +567,7 @@ func _test_count_limits() -> void:
 	many._bind(GSNetConfig.new())
 	var before := many.net_vars.size()
 	for i in range(70):
-		var _v := many.replicate(StringName("extra_%d" % i), GSNetVar.Type.UINT)
+		var _v: GSNetVar = many.replicate(StringName("extra_%d" % i), GSNetVar.Type.UINT)
 	_check("a behaviour keeps 63 replicated properties and refuses the rest", many.net_vars.size() == 63 and before < 63)
 
 	var body := Node3D.new()
@@ -660,13 +660,13 @@ func _spawning_registration(spawner: GSNetSpawner, good: PackedScene, identity_l
 
 func _spawning_allow_list(spawner: GSNetSpawner, registry: GSNetRegistry) -> void:
 	# The allow-list property: an id nobody registered cannot name anything.
-	var unknown := spawner.spawn(&"res://addons/gs_net/plugin.cfg", 1)
+	var unknown: GSResult = spawner.spawn(&"res://addons/gs_net/plugin.cfg", 1)
 	_check(
 		"an unregistered id cannot be spawned",
 		not unknown.ok and unknown.error.code == GSError.CODE_INVALID
 	)
 
-	var spawned := spawner.spawn(&"player", 7, Transform3D(Basis(), Vector3(3, 0, 4)))
+	var spawned: GSResult = spawner.spawn(&"player", 7, Transform3D(Basis(), Vector3(3, 0, 4)))
 	_check("spawned", spawned.ok)
 	var live := spawned.value as GSNetIdentity
 	_check("registered on spawn", registry.get_identity(live.net_id) == live)
@@ -690,7 +690,7 @@ func _spawning_client_refused(config: GSNetConfig, good: PackedScene) -> void:
 	add_child(client_spawner)
 	client_spawner.register_prefab(&"player", good)
 
-	var refused := client_spawner.spawn(&"player", 2)
+	var refused: GSResult = client_spawner.spawn(&"player", 2)
 	_check(
 		"only the authority spawns",
 		not refused.ok and refused.error.code == GSError.CODE_FORBIDDEN
@@ -699,7 +699,7 @@ func _spawning_client_refused(config: GSNetConfig, good: PackedScene) -> void:
 		"a remote spawn needs the server's id",
 		not client_spawner.spawn_remote(&"player", 0, 2, Transform3D.IDENTITY, 0).ok
 	)
-	var remote := client_spawner.spawn_remote(
+	var remote: GSResult = client_spawner.spawn_remote(
 		&"player", 4242, 2, Transform3D.IDENTITY, 0
 	)
 	_check("remote spawn uses the id it was given",
@@ -730,10 +730,10 @@ func _spawning_pooled(spawner: GSNetSpawner, registry: GSNetRegistry) -> void:
 
 	var not_a_node := func(_context: Dictionary) -> Node: return null
 	spawner.register_factory(&"broken_factory", not_a_node)
-	var produced_nothing := spawner.spawn(&"broken_factory", 1)
+	var produced_nothing: GSResult = spawner.spawn(&"broken_factory", 1)
 	_check("a factory returning nothing is an error", not produced_nothing.ok)
 
-	var first := spawner.spawn(&"pooled", 7, Transform3D.IDENTITY, 0, {"loadout": "rocket"})
+	var first: GSResult = spawner.spawn(&"pooled", 7, Transform3D.IDENTITY, 0, {"loadout": "rocket"})
 	_check("factory spawn", first.ok)
 	_check("context reaches the factory", str(_pool_context.get("loadout", "")) == "rocket")
 
@@ -745,7 +745,7 @@ func _spawning_pooled(spawner: GSNetSpawner, registry: GSNetRegistry) -> void:
 	var pooled_node := pooled_identity.entity
 	var pooled_id := pooled_identity.net_id
 
-	var despawned := spawner.despawn(pooled_id)
+	var despawned: GSResult = spawner.despawn(pooled_id)
 	_check("despawned", despawned.ok and registry.get_identity(pooled_id) == null)
 	_check("node kept for the pool", is_instance_valid(pooled_node))
 
@@ -757,7 +757,7 @@ func _spawning_pooled(spawner: GSNetSpawner, registry: GSNetRegistry) -> void:
 	_pool.append(pooled_node)
 	_pool_reused = 0
 
-	var second := spawner.spawn(&"pooled", 9, Transform3D(Basis(), Vector3(1, 2, 3)))
+	var second: GSResult = spawner.spawn(&"pooled", 9, Transform3D(Basis(), Vector3(1, 2, 3)))
 	_check("pooled node reused", _pool_reused == 1)
 	_check("respawn from the pool", second.ok,)
 	if second.ok:
@@ -778,9 +778,9 @@ func _spawning_pooled(spawner: GSNetSpawner, registry: GSNetRegistry) -> void:
 
 	_check("despawning nothing is an error", not spawner.despawn(999999).ok)
 
-	var extra := spawner.spawn(&"player", 7)
+	var extra: GSResult = spawner.spawn(&"player", 7)
 	_check("second entity for peer 7", extra.ok)
-	var owned := registry.owned_by(7).size()
+	var owned: int = registry.owned_by(7).size()
 	var swept := spawner.despawn_owned_by(7)
 	_check("despawn_owned_by returns the count", swept == owned, )
 	_check("peer 7 owns nothing", registry.owned_by(7).is_empty())

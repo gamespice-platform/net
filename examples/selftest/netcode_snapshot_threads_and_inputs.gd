@@ -172,7 +172,7 @@ func _input_batches_server_half(buffer: GSNetInput.Buffer, writer: GSNetWriter, 
 		)
 	# Lost packet, next one arrives: the lost tick is there before it is due.
 	var lost_then := GSNetInput.Buffer.new(32)
-	var batch_15 := buffer.recent(3, 15)
+	var batch_15: Array[GSNetInput] = buffer.recent(3, 15)
 	for input in batch_15:
 		lost_then.push(input)
 	_check("a packet lost before tick 14 is covered by the next one",
@@ -193,7 +193,7 @@ func _test_input_batches() -> void:
 		input.fire = tick % 2 == 0
 		buffer.push(input)
 
-	var recent := buffer.recent(3, 14)
+	var recent: Array[GSNetInput] = buffer.recent(3, 14)
 	_check("recent() is the newest three at or before a tick, oldest first",
 		recent.size() == 3 and recent[0].tick == 11 and recent[2].tick == 14)
 
@@ -289,7 +289,7 @@ func _test_input_lead() -> void:
 		_lead_phase(ctx, seconds)
 
 	var missed := func(peer: int) -> int:
-		var buffer := host.input_buffer_for(peer)
+		var buffer: GSNetInput.Buffer = host.input_buffer_for(peer)
 		return buffer.late_count + buffer.starved_count - int(phase[peer]["missed_at_start"])
 
 	var describe := func(peer: int) -> String:
@@ -401,12 +401,12 @@ func _visit_rig(rate: int, down: Array, link: Dictionary, one_way: float) -> Arr
 
 	host.send_fn = func(_peer: int, payload: PackedByteArray, d: int) -> void:
 		if d != GSNetMessage.Delivery.UNRELIABLE:
-			var _schema := guest.receive(payload, 1)
+			var _schema: GSResult = guest.receive(payload, 1)
 			return
 		down.append([float(link["now"]) + one_way, payload])
 	guest.send_fn = func(_peer: int, payload: PackedByteArray, d: int) -> void:
 		if d != GSNetMessage.Delivery.UNRELIABLE:
-			var _adopted := host.receive(payload, 2)
+			var _adopted: GSResult = host.receive(payload, 2)
 	host.start()
 	guest.start()
 	host.add_peer(2)
@@ -427,7 +427,7 @@ func _first_visit(rate: int, cap: int, stalls: Array, follow: bool, slow_seconds
 	var host: GSNetManager = pair[0]
 	var guest: GSNetManager = pair[1]
 
-	var buffer := host.input_buffer_for(2)
+	var buffer: GSNetInput.Buffer = host.input_buffer_for(2)
 	var step_ms := 1000.0 / float(rate)
 	var plan := _visit_frames(stalls, slow_seconds, frame_ms, settle_ms)
 	var frames: Array[float] = plan.frames
@@ -450,7 +450,7 @@ func _first_visit(rate: int, cap: int, stalls: Array, follow: bool, slow_seconds
 				var input: GSNetInput = up.pop_front()[1]
 				# How early it came, in the server's own terms: ticks before the one it simulates next.
 				(out["arrivals"] as Array).append(Vector2(float(link["now"]) - stalls_end, float(input.tick - int(server["tick"]))))
-				var _pushed := buffer.push(input)
+				var _pushed: GSResult = buffer.push(input)
 			host.server_tick(int(server["tick"]))
 	for f in frames.size():
 		run_server.call(now)
@@ -477,7 +477,7 @@ func _first_visit(rate: int, cap: int, stalls: Array, follow: bool, slow_seconds
 				guest.clock.note_engine_frame(f, int(now * 1000.0), physics + 1, rate, cap)
 			while not down.is_empty() and float(down[0][0]) <= now:
 				guest.stats.note_rtt(2.0 * one_way + (frames[f - 1] if f > 0 else 0.0))
-				var _r := guest.receive_snapshot(down.pop_front()[1])
+				var _r: GSResult = guest.receive_snapshot(down.pop_front()[1])
 		if each_frame.is_valid():
 			each_frame.call(guest.clock, now - stalls_end)
 		var produced: Array = []
@@ -503,7 +503,7 @@ func _first_visit(rate: int, cap: int, stalls: Array, follow: bool, slow_seconds
 				guest.clock.note_engine_time(int(end * 1000.0), physics, rate, cap)
 			# A transport's round trip waits for the client's next poll, so it holds the frame.
 			guest.stats.note_rtt(2.0 * one_way + frames[f])
-			var _r := guest.receive_snapshot(down.pop_front()[1])
+			var _r: GSResult = guest.receive_snapshot(down.pop_front()[1])
 		for input in produced:
 			up.append([end + one_way, input])
 		now = end

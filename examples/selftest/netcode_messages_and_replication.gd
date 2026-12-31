@@ -11,7 +11,7 @@ func _messages_round_trip(registry: GSNetMessageRegistry) -> void:
 	var w := GSNetWriter.new()
 	_check("encode", registry.encode(message, w).ok)
 
-	var decoded := registry.decode(w.to_reader(), 5, true)
+	var decoded: GSResult = registry.decode(w.to_reader(), 5, true)
 	_check("decode", decoded.ok)
 	_check(
 		"payload survived",
@@ -28,14 +28,14 @@ func _messages_round_trip(registry: GSNetMessageRegistry) -> void:
 	var nw := GSNetWriter.new()
 	registry.encode(notice, nw)
 
-	var violation := registry.decode(nw.to_reader(), 7, true)
+	var violation: GSResult = registry.decode(nw.to_reader(), 7, true)
 	_check(
 		"direction violation refused",
 		not violation.ok and violation.code() == GSError.CODE_FORBIDDEN
 	)
 
 	# The same message is fine going the other way.
-	var legitimate := registry.decode(nw.to_reader(), 1, false)
+	var legitimate: GSResult = registry.decode(nw.to_reader(), 1, false)
 	_check("server-to-client accepted on a client", legitimate.ok)
 
 	# Validation runs before the handler sees it.
@@ -54,7 +54,7 @@ func _messages_round_trip(registry: GSNetMessageRegistry) -> void:
 	bogus.write_uint(4000, GSNetMessageRegistry.ID_BITS)
 	bogus.write_varint(0)
 	var before := registry.skipped
-	var unknown := registry.decode(bogus.to_reader(), 3, true)
+	var unknown: GSResult = registry.decode(bogus.to_reader(), 3, true)
 	_check(
 		"an unknown id is skipped rather than refused",
 		unknown.ok and unknown.value == null and registry.skipped == before + 1
@@ -151,7 +151,7 @@ func _mismatched_required(old: GSNetMessageRegistry) -> void:
 	var refusals: Array = []
 	strict.peer_refused.connect(func(peer: int, err: GSError) -> void: refusals.append([peer, err]))
 
-	var at_server := strict.adopt_peer_schema(5, _schema_body(old.schema_payload()), true)
+	var at_server: GSResult = strict.adopt_peer_schema(5, _schema_body(old.schema_payload()), true)
 	_check(
 		"the server refuses a client missing a type it requires",
 		not at_server.ok and at_server.code() == GSError.CODE_VERSION
@@ -166,7 +166,7 @@ func _mismatched_required(old: GSNetMessageRegistry) -> void:
 	)
 	_check("it says so on its signal", refusals.size() == 1 and int(refusals[0][0]) == 5)
 
-	var at_client := old.adopt_peer_schema(1, _schema_body(strict.schema_payload()), false)
+	var at_client: GSResult = old.adopt_peer_schema(1, _schema_body(strict.schema_payload()), false)
 	_check(
 		"and the client refuses it too, from its side (%s)" % (at_client.error.message if not at_client.ok else ""),
 		not at_client.ok and at_client.error.message == "This server's game needs a newer game client."
@@ -177,7 +177,7 @@ func _mismatched_required(old: GSNetMessageRegistry) -> void:
 	var after := ChatMessageV2.new()
 	after.text = "ignored"
 	strict.encode(after, cw)
-	var from_refused := old.decode(cw.to_reader(), 1, false)
+	var from_refused: GSResult = old.decode(cw.to_reader(), 1, false)
 	_check(
 		"and nothing a refused peer sends is decoded",
 		from_refused.ok and from_refused.value == null
@@ -253,7 +253,7 @@ func _mismatched_newer_reader(old: GSNetMessageRegistry, new: GSNetMessageRegist
 	old_line.text = "from the past"
 	var ow := GSNetWriter.new()
 	old.encode(old_line, ow)
-	var into_new := new.decode(ow.to_reader(), 5, true)
+	var into_new: GSResult = new.decode(ow.to_reader(), 5, true)
 	_check(
 		"a newer reader gets the old fields",
 		into_new.ok and (into_new.value as ChatMessageV2).text == "from the past"
@@ -461,7 +461,7 @@ func _replication_wire_round_trip(config: GSNetConfig, second: GSNetIdentity, mo
 	var encoded: Array = movement._sim_codec.call(&"encode_state", movement, movement.net_vars, 0)
 	var state: PackedByteArray = encoded[0]
 
-	var applied := (receiver.behaviours[0] as Movement).read_state(
+	var applied: GSResult = (receiver.behaviours[0] as Movement).read_state(
 		GSNetReader.new(state), 0
 	)
 	_check("state applied", applied.ok)
@@ -475,7 +475,7 @@ func _replication_wire_round_trip(config: GSNetConfig, second: GSNetIdentity, mo
 	_check("bool replicated", received.grounded == false)
 
 	# Owner-only properties must not reach observers.
-	var secret := movement.find_var(&"health")
+	var secret: GSNetVar = movement.find_var(&"health")
 	secret.audience = GSNetVar.Audience.OWNER
 	_check("owner sees owner-only", secret.visible_to(7, 7))
 	_check("observer does not", not secret.visible_to(9, 7))
@@ -493,7 +493,7 @@ func _test_replication() -> void:
 	var identity := _make_entity(&"player", 7)
 	add_child(identity.get_parent())
 
-	var registered := registry.register(identity, 0, 0, config)
+	var registered: GSResult = registry.register(identity, 0, 0, config)
 	_check("registered", registered.ok)
 	_check("id allocated", identity.net_id > 0)
 	_check("found by id", registry.get_identity(identity.net_id) == identity)
@@ -580,7 +580,7 @@ func _interest_caps_and_all(distance: GSNetInterestDistance, beacon: GSNetIdenti
 	var crowd: Array[GSNetIdentity] = [beacon]
 	for i in range(20):
 		crowd.append(_make_entity(&"prop", 0))
-	var kept: Array[GSNetIdentity] = distance.prioritise(observer, crowd, 3, context)
+	var kept: Array = distance.prioritise(observer, crowd, 3, context)
 	var kept_ids := {}
 	for identity in kept:
 		kept_ids[identity.net_id] = true
@@ -595,7 +595,7 @@ func _interest_caps_and_all(distance: GSNetInterestDistance, beacon: GSNetIdenti
 	)
 
 	# Prioritisation must keep always_relevant when the cap bites.
-	var capped := distance.prioritise(observer, all, 2, context)
+	var capped: Array = distance.prioritise(observer, all, 2, context)
 	var capped_ids := {}
 	for identity in capped:
 		capped_ids[identity.net_id] = true
@@ -629,7 +629,7 @@ func _interest_cache(near: GSNetIdentity, far: GSNetIdentity, beacon: GSNetIdent
 		observer, near, far, beacon, newborn, newborn_beacon
 	]
 
-	var after := cached.relevant_for(observer, grown, 1, context)
+	var after: Array = cached.relevant_for(observer, grown, 1, context)
 	var after_ids := {}
 	for identity in after:
 		after_ids[identity.net_id] = true
@@ -643,7 +643,7 @@ func _interest_cache(near: GSNetIdentity, far: GSNetIdentity, beacon: GSNetIdent
 	# that is supposed to re-evaluate it.
 	(newborn.entity as Node3D).global_position = Vector3(4000, 0, 0)
 	newborn.owner_peer_id = 99
-	var repinned := cached.relevant_for(observer, grown, 1, context)
+	var repinned: Array = cached.relevant_for(observer, grown, 1, context)
 	var repinned_ids := {}
 	for identity in repinned:
 		repinned_ids[identity.net_id] = true
@@ -662,7 +662,7 @@ func _interest_grid(observer: GSNetIdentity, all: Array[GSNetIdentity], context:
 	grid.evaluation_interval_sec = 0.0
 	grid._prepare(all, context)
 
-	var grid_relevant := grid.relevant_for(observer, all, 1, context)
+	var grid_relevant: Array = grid.relevant_for(observer, all, 1, context)
 	var grid_ids := {}
 	for identity in grid_relevant:
 		grid_ids[identity.net_id] = true
@@ -726,7 +726,7 @@ func _test_interest() -> void:
 	distance.radius = 100.0
 	distance.evaluation_interval_sec = 0.0
 
-	var relevant := distance.relevant_for(observer, all, 1, context)
+	var relevant: Array = distance.relevant_for(observer, all, 1, context)
 	var ids := {}
 	for identity in relevant:
 		ids[identity.net_id] = true
@@ -748,7 +748,7 @@ func _test_interest() -> void:
 
 	# A custom strategy is a subclass and nothing else — the extensibility claim.
 	var custom := TagInterest.new()
-	var tagged := custom.relevant_for(observer, all, 1, context)
+	var tagged: Array = custom.relevant_for(observer, all, 1, context)
 	var tagged_ids := {}
 	for identity in tagged:
 		tagged_ids[identity.net_id] = true

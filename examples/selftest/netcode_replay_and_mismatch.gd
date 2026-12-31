@@ -51,7 +51,7 @@ func _bound_run(order: StringName) -> Dictionary:
 	mover.identity = identity
 	mover._bind(c.config)
 	add_child(body)
-	var _reg := c.registry.register(identity, 40, 0, c.config)
+	var _reg: GSResult = c.registry.register(identity, 40, 0, c.config)
 	var replays_before := int(c.predictor.describe()["replays"])
 	var states := {}
 	var twice := 0
@@ -75,7 +75,7 @@ func _bound_run(order: StringName) -> Dictionary:
 			input.tick = tick
 			input.delta = 1.0 / 60.0
 			input.move = Vector2(1.0, 0.0) if (tick / 6) % 2 == 0 else Vector2(0.0, 1.0)
-			var _pushed := c.local_inputs().push(input)
+			var _pushed: GSResult = c.local_inputs().push(input)
 			c.predict_tick(tick, input)
 			if int(mover.runs.get(tick, 0)) != 1:
 				twice += 1
@@ -116,7 +116,7 @@ func _mismatch_run(skip: bool, bumps: Array, dead_from: int = -1, dead_to: int =
 	mover.identity = identity
 	mover._bind(c.config)
 	add_child(body)
-	var _reg := c.registry.register(identity, 41, 0, c.config)
+	var _reg: GSResult = c.registry.register(identity, 41, 0, c.config)
 	var server := Movement.new()
 	var states := {}
 	for t in range(1, 81):
@@ -124,7 +124,7 @@ func _mismatch_run(skip: bool, bumps: Array, dead_from: int = -1, dead_to: int =
 		input.tick = t
 		input.delta = 1.0 / 60.0
 		input.move = Vector2(1.0, 0.0) if (t / 6) % 2 == 0 else Vector2(0.0, 1.0)
-		var _pushed := c.local_inputs().push(input)
+		var _pushed: GSResult = c.local_inputs().push(input)
 		server._net_apply_input(input, t)
 		server._net_simulate(t, 1.0 / 60.0)
 		if bumps.has(t):

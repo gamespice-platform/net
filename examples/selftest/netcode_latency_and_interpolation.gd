@@ -16,9 +16,9 @@ func _latency_pair() -> Dictionary:
 	guest.messages.on(&"demo.notice", func(_m: GSNetMessage) -> void: (got["down"] as Array).append(got["t"]))
 	got["t"] = 0.0
 	host.send_fn = func(_peer: int, payload: PackedByteArray, _d: int) -> void:
-		var _r := guest.receive(payload, 1)
+		var _r: GSResult = guest.receive(payload, 1)
 	guest.send_fn = func(_peer: int, payload: PackedByteArray, _d: int) -> void:
-		var _r := host.receive(payload, 2)
+		var _r: GSResult = host.receive(payload, 2)
 	return {"host": host, "guest": guest, "got": got}
 
 
@@ -34,8 +34,8 @@ func _latency_run(pair: Dictionary, seconds: float) -> Array[float]:
 	chat.text = "hi"
 	var notice := ServerNotice.new()
 	notice.notice = "hi"
-	var _a := guest.send(chat)
-	var _b := host.send(notice, 2)
+	var _a: GSResult = guest.send(chat)
+	var _b: GSResult = host.send(notice, 2)
 	var steps := int(seconds / 0.01)
 	for i in steps:
 		got["t"] = float(i + 1) * 0.01
@@ -81,7 +81,7 @@ func _test_latency_baseline() -> void:
 	_check("switching it back on restores 0.2", latency.effective() == 0.2)
 	var chat := ChatMessage.new()
 	chat.text = "held"
-	var _s := guest.send(chat)
+	var _s: GSResult = guest.send(chat)
 	_check("a packet is held", latency.pending() == 1)
 	latency.allowed = false
 	_check("forbidding releases what was held, in order", latency.pending() == 0)

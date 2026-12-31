@@ -186,7 +186,7 @@ func _interest() -> void:
 	var cached := GSNetInterestDistance.new()
 	cached.evaluation_interval_sec = 10.0
 	cached.visibility_audible_radius = 0.0
-	var _first := cached.relevant_for(observer, all, 7, context)
+	var _first: Array = cached.relevant_for(observer, all, 7, context)
 	cached.visibility = _corridor()
 	_check(_ids(cached.relevant_for(observer, all, 7, context)) == [1, 2, 4, 5], "assigning a set invalidates the cache")
 	for identity in all:

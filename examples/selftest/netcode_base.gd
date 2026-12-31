@@ -159,7 +159,7 @@ class Unregisters extends Movement:
 		simulated += 1
 		super._net_simulate(tick, delta)
 		if victim != null and host != null:
-			var _gone := host.registry.unregister(victim.net_id)
+			var _gone: GSResult = host.registry.unregister(victim.net_id)
 			var body := victim.get_parent()
 			if body != null and body.get_parent() != null:
 				body.get_parent().remove_child(body)
@@ -251,7 +251,7 @@ class SpawnsFirst extends Movement:
 		super._net_simulate(tick, delta)
 		if not spawned and tick == at_tick and host != null:
 			spawned = true
-			var _made := host.spawner.spawn(&"counted", peer, Transform3D.IDENTITY, tick)
+			var _made: GSResult = host.spawner.spawn(&"counted", peer, Transform3D.IDENTITY, tick)
 
 
 ## A distance strategy subclassed without saying it is thread-safe.

@@ -160,7 +160,7 @@ func _run() -> void:
 	for i in _peers:
 		var peer := i + 2
 		host.add_peer(peer)
-		var _r := host.receive(schema, peer)
+		var _r: GSResult = host.receive(schema, peer)
 		var made: GSNetIdentity = host.spawner.spawn(&"player", peer, Transform3D.IDENTITY, 0).value
 		players.append(made.behaviours[0] as Player)
 	for i in _npcs:
@@ -178,7 +178,7 @@ func _run() -> void:
 		if acks_due.size() > ACK_LAG:
 			var acked: int = acks_due.pop_front()
 			for i in _peers:
-				var _a := host.receive_ack(i + 2, acked)
+				var _a: GSResult = host.receive_ack(i + 2, acked)
 
 	times.sort()
 	var total := 0.0
@@ -227,14 +227,14 @@ func _client_receive(host: GSNetManager, row: Dictionary) -> void:
 	guest.spawner.register_factory(&"player", func(_c: Dictionary) -> Node: return _body(Player.new()))
 	guest.spawner.register_factory(&"npc", func(_c: Dictionary) -> Node: return _body(Npc.new()))
 	for identity in host.registry.all():
-		var _m := guest.spawner.spawn_remote(
+		var _m: GSResult = guest.spawner.spawn_remote(
 			identity.prefab_id, identity.net_id, identity.owner_peer_id, Transform3D.IDENTITY, 0
 		)
 	var times: Array[float] = []
 	var flushed := 0.0
 	for i in _client_payloads.size():
 		var at := Time.get_ticks_usec()
-		var _r := guest.receive_snapshot(_client_payloads[i])
+		var _r: GSResult = guest.receive_snapshot(_client_payloads[i])
 		var applied := Time.get_ticks_usec()
 		guest.flush_reconcile()
 		if i >= _warm:

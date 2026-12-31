@@ -17,11 +17,11 @@ class QuietRig extends RefCounted:
 	func deliver(tick: int) -> void:
 		host.server_tick(tick)
 		for payload: PackedByteArray in sent[2]:
-			var _r := fresh.receive_snapshot(payload)
+			var _r: GSResult = fresh.receive_snapshot(payload)
 		for payload: PackedByteArray in sent[3]:
-			var _r := legacy.receive_snapshot(payload)
-		var _a := host.receive_ack_payload(2, fresh.encode_ack())
-		var _b := host.receive_ack_payload(3, legacy.encode_ack())
+			var _r: GSResult = legacy.receive_snapshot(payload)
+		var _a: GSResult = host.receive_ack_payload(2, fresh.encode_ack())
+		var _b: GSResult = host.receive_ack_payload(3, legacy.encode_ack())
 
 	func sizes(peer: int) -> int:
 		var n := 0
@@ -58,15 +58,15 @@ func _unchanged_rig(entities: int) -> QuietRig:
 	host.send_fn = func(peer_id: int, payload: PackedByteArray, d: int) -> void:
 		var to: GSNetManager = fresh if peer_id == 2 else legacy
 		if d != GSNetMessage.Delivery.UNRELIABLE:
-			var _schema := to.receive(payload, 1)
+			var _schema: GSResult = to.receive(payload, 1)
 			return
 		(sent[peer_id] as Array).append(payload)
 	fresh.send_fn = func(_peer: int, payload: PackedByteArray, d: int) -> void:
 		if d != GSNetMessage.Delivery.UNRELIABLE:
-			var _adopted := host.receive(payload, 2)
+			var _adopted: GSResult = host.receive(payload, 2)
 	legacy.send_fn = func(_peer: int, payload: PackedByteArray, d: int) -> void:
 		if d != GSNetMessage.Delivery.UNRELIABLE:
-			var _adopted := host.receive(payload, 3)
+			var _adopted: GSResult = host.receive(payload, 3)
 	host.start()
 	fresh.start()
 	legacy.start()
@@ -82,8 +82,8 @@ func _unchanged_rig(entities: int) -> QuietRig:
 		var spawned: GSNetIdentity = host.spawner.spawn(&"counted", 9, Transform3D.IDENTITY, 0).value
 		# Out of view means out at once, not after the boundary's grace period.
 		spawned.interest_linger_sec = 0.0
-		var _f := fresh.spawner.spawn_remote(&"counted", spawned.net_id, 9, Transform3D.IDENTITY, 0)
-		var _l := legacy.spawner.spawn_remote(&"counted", spawned.net_id, 9, Transform3D.IDENTITY, 0)
+		var _f: GSResult = fresh.spawner.spawn_remote(&"counted", spawned.net_id, 9, Transform3D.IDENTITY, 0)
+		var _l: GSResult = legacy.spawner.spawn_remote(&"counted", spawned.net_id, 9, Transform3D.IDENTITY, 0)
 		rig.on_server.append(spawned.behaviours[0])
 		rig.on_fresh.append(fresh.registry.get_identity(spawned.net_id).behaviours[0])
 		rig.on_legacy.append(legacy.registry.get_identity(spawned.net_id).behaviours[0])
@@ -254,7 +254,7 @@ func _unchanged_codec(rig: QuietRig) -> void:
 	_write_gamma(bad, on_fresh[0].identity.net_id)
 	bad.write_bits(0, 12)
 	var before: Variant = on_fresh[0].applied
-	var refused := fresh.receive_snapshot(bad.to_bytes())
+	var refused: GSResult = fresh.receive_snapshot(bad.to_bytes())
 	_check("a truncated list is refused and applies nothing",
 		not refused.ok and on_fresh[0].applied == before)
 
@@ -312,9 +312,9 @@ func _test_server_driven_vars() -> void:
 		for payload in wire:
 			for guest in guests:
 				guest.clock.tick = c
-				var _r := guest.receive_snapshot(payload)
+				var _r: GSResult = guest.receive_snapshot(payload)
 				guest.flush_reconcile()
-				var _ack := host.receive_ack_payload(2, guest.encode_ack())
+				var _ack: GSResult = host.receive_ack_payload(2, guest.encode_ack())
 		wire.clear()
 		if moving[1].health != served.health:
 			stale += 1
@@ -363,7 +363,7 @@ func _test_idle_snapshots() -> void:
 		host.snapshot_sent.connect(func(_tick: int, _peers: int) -> void: told[0] += 1)
 		host.start()
 		host.spawner.register_factory(&"player", _build_player)
-		var _spawned := host.spawner.spawn(&"player", 0, Transform3D.IDENTITY, 0)
+		var _spawned: GSResult = host.spawner.spawn(&"player", 0, Transform3D.IDENTITY, 0)
 		for t in range(1, 9):
 			host.server_tick(t)
 		prepared[skip] = int(host.perf_counters()[&"snap_snapshots"])
@@ -449,13 +449,13 @@ func _lossy_lead_run(rate: int, loss: float, batched: bool, seconds: float, seed
 		while not up.is_empty() and float(up[0][0]) <= now:
 			var packet: Array = up.pop_front()[1]
 			if batched:
-				var _b := buffer.push_batch(packet)
+				var _b: GSResult = buffer.push_batch(packet)
 			else:
 				for i in packet.size():
 					var command := packet[i] as GSNetInput
 					if i != packet.size() - 1 and command.tick <= buffer.last_consumed_tick():
 						continue
-					var _p := buffer.push(command)
+					var _p: GSResult = buffer.push(command)
 		if buffer.take(server_at) == null and lossy:
 			out["starved"] = int(out["starved"]) + 1
 		var sample := buffer.take_lead_sample()
@@ -505,13 +505,13 @@ func _test_lossy_lead() -> void:
 	for buffer: GSNetInput.Buffer in [measured, each]:
 		var first := DemoInput.new()
 		first.tick = 8
-		var _f := buffer.push(first)
+		var _f: GSResult = buffer.push(first)
 		var _t8 := buffer.take(8)
 		var _t9 := buffer.take(9)
 		var _s := buffer.take_lead_sample()
-	var batch_result := measured.push_batch(packet)
+	var batch_result: GSResult = measured.push_batch(packet)
 	for command: GSNetInput in packet:
-		var _e := each.push(command)
+		var _e: GSResult = each.push(command)
 	var batch_sample := measured.take_lead_sample()
 	var each_sample := each.take_lead_sample()
 	_check("a packet's lead is measured on its newest command, not on the resent ones (%s, each on its own %s)"
@@ -525,7 +525,7 @@ func _test_lossy_lead() -> void:
 		stale.append(command)
 	var _t10 := measured.take(10)
 	var late_before := measured.late_count
-	var stale_result := measured.push_batch(stale)
+	var stale_result: GSResult = measured.push_batch(stale)
 	_check("resent copies of simulated ticks are skipped, the packet's own late command is counted (%d late)"
 			% (measured.late_count - late_before),
 		not stale_result.ok and measured.late_count - late_before == 1)
@@ -587,13 +587,13 @@ func _check_replay_from_inside_a_hole() -> void:
 	var history := GSNetInput.Buffer.new(config.input_history_ticks)
 	for input in inputs:
 		if input.tick < 14 or input.tick > 16:
-			var _p := history.push(input)
+			var _p: GSResult = history.push(input)
 	var predictor := GSNetPredictor.new(config)
 	var replays: Array[int] = []
 	var worst := 0.0
 	# As GSNetManager does for every snapshot: reconcile, then acknowledge its tick.
 	for tick: int in [12, 13, 14, 15]:
-		var result := predictor.reconcile(client, tick, at[tick], history, 20, dt)
+		var result: GSResult = predictor.reconcile(client, tick, at[tick], history, 20, dt)
 		replays.append(int(result.value) if result.ok else -1)
 		worst = maxf(worst, client_movement.position.distance_to(server_movement.position))
 		var _a := history.acknowledge(tick)

@@ -124,14 +124,14 @@ func _test_reconcile_once_per_frame() -> void:
 			read += 1
 			for guest in guests:
 				guest.clock.tick = c
-				var _r := guest.receive_snapshot(payload)
+				var _r: GSResult = guest.receive_snapshot(payload)
 		wire.clear()
 		if moving[1].position != held:
 			untouched = false
 		guests[1].flush_reconcile()
 		worst_apart = maxf(worst_apart, moving[0].position.distance_to(moving[1].position))
 		for guest in guests:
-			var _ack := host.receive_ack_payload(2, guest.encode_ack())
+			var _ack: GSResult = host.receive_ack_payload(2, guest.encode_ack())
 
 	var replays_a := int(guests[0].predictor.describe()["replays"]) - replays_before[0]
 	var replays_b := int(guests[1].predictor.describe()["replays"]) - replays_before[1]
@@ -153,7 +153,7 @@ func _test_reconcile_once_per_frame() -> void:
 ## [member GSNetConfig.replay_time_share]: after a dear flush the next snapshot waits, with the prediction kept.
 func _check_dear_flush_holds(guest: GSNetManager, mover: Movement, wire: Array[PackedByteArray]) -> void:
 	for payload in wire:
-		var _r := guest.receive_snapshot(payload)
+		var _r: GSResult = guest.receive_snapshot(payload)
 	var predicted := mover.position
 	guest._note_flush_cost(1000)
 	_check("a cheap flush holds nothing back", guest._replay_due_usec == 0)
@@ -293,9 +293,9 @@ func _test_skip_matching_replays(own_state: bool) -> void:
 		for payload in wire:
 			for guest in guests:
 				guest.clock.tick = c
-				var _r := guest.receive_snapshot(payload)
+				var _r: GSResult = guest.receive_snapshot(payload)
 				guest.flush_reconcile()
-				var _ack := host.receive_ack_payload(2, guest.encode_ack())
+				var _ack: GSResult = host.receive_ack_payload(2, guest.encode_ack())
 		wire.clear()
 		final_apart = moving[0].position.distance_to(moving[1].position)
 		worst_apart = maxf(worst_apart, final_apart)
@@ -440,7 +440,7 @@ func _test_staggered_snapshots() -> void:
 		for peer_id in range(2, 10):
 			host.add_peer(peer_id)
 		host.spawner.register_factory(&"player", _build_player)
-		var _spawned := host.spawner.spawn(&"player", 2, Transform3D.IDENTITY, 0)
+		var _spawned: GSResult = host.spawner.spawn(&"player", 2, Transform3D.IDENTITY, 0)
 
 		for t in range(1, 17):
 			current[0] = t
@@ -518,7 +518,7 @@ func _reorder_run(every_other: bool) -> void:
 		if peer_id != 2:
 			return
 		if d != GSNetMessage.Delivery.UNRELIABLE:
-			var _schema := watcher.receive(payload, 1)
+			var _schema: GSResult = watcher.receive(payload, 1)
 			return
 		sent.append(payload)
 
@@ -529,16 +529,16 @@ func _reorder_run(every_other: bool) -> void:
 	watcher.spawner.register_factory(&"player", _build_player)
 
 	# Somebody else's entity: this client only watches it.
-	var spawned := host.spawner.spawn(&"player", 3, Transform3D.IDENTITY, 0)
+	var spawned: GSResult = host.spawner.spawn(&"player", 3, Transform3D.IDENTITY, 0)
 	var server_entity: GSNetIdentity = spawned.value
-	var _mirror := watcher.spawner.spawn_remote(&"player", server_entity.net_id, 3, Transform3D.IDENTITY, 0)
-	var client_entity := watcher.registry.get_identity(server_entity.net_id)
+	var _mirror: GSResult = watcher.spawner.spawn_remote(&"player", server_entity.net_id, 3, Transform3D.IDENTITY, 0)
+	var client_entity: GSNetIdentity = watcher.registry.get_identity(server_entity.net_id)
 	var on_server := server_entity.behaviours[0] as Movement
 	var on_client := client_entity.behaviours[0] as Movement
 
 	var deliver := func(payload: PackedByteArray) -> void:
-		var _r := watcher.receive_snapshot(payload)
-		var _a := host.receive_ack_payload(2, watcher.encode_ack())
+		var _r: GSResult = watcher.receive_snapshot(payload)
+		var _a: GSResult = host.receive_ack_payload(2, watcher.encode_ack())
 
 	var held: Array[PackedByteArray] = []
 	var health_seen: Array[int] = []
@@ -644,11 +644,11 @@ func _bits_before_trailer(payload: PackedByteArray, client: GSNetManager) -> int
 	for _i in count:
 		var net_id := reader.read_uint(GSNetRegistry.ID_BITS)
 		var behaviours := reader.read_uint(6)
-		var identity := client.registry.get_identity(net_id)
+		var identity: GSNetIdentity = client.registry.get_identity(net_id)
 		if identity == null:
 			return -1
 		for b in behaviours:
-			var _r := identity.behaviours[b].read_state(reader, 0)
+			var _r: GSResult = identity.behaviours[b].read_state(reader, 0)
 	return reader.bit_position()
 
 
@@ -673,15 +673,15 @@ func _lead_rig() -> Dictionary:
 
 	host.send_fn = func(peer_id: int, payload: PackedByteArray, d: int) -> void:
 		if d != GSNetMessage.Delivery.UNRELIABLE:
-			var _schema := (clients[peer_id] as GSNetManager).receive(payload, 1)
+			var _schema: GSResult = (clients[peer_id] as GSNetManager).receive(payload, 1)
 			return
 		(down[peer_id] as Array).append([float(link["now"]) + float(link["one_way"]), payload])
 	fresh.send_fn = func(_peer: int, payload: PackedByteArray, d: int) -> void:
 		if d != GSNetMessage.Delivery.UNRELIABLE:
-			var _adopted := host.receive(payload, 2)
+			var _adopted: GSResult = host.receive(payload, 2)
 	legacy.send_fn = func(_peer: int, payload: PackedByteArray, d: int) -> void:
 		if d != GSNetMessage.Delivery.UNRELIABLE:
-			var _adopted := host.receive(payload, 3)
+			var _adopted: GSResult = host.receive(payload, 3)
 
 	host.start()
 	fresh.start()
@@ -724,9 +724,9 @@ func _lead_phase(ctx: Dictionary, seconds: float) -> void:
 		# The server: what has arrived, then one tick.
 		for peer in [2, 3]:
 			var queue: Array = up[peer]
-			var buffer := host.input_buffer_for(peer)
+			var buffer: GSNetInput.Buffer = host.input_buffer_for(peer)
 			while not queue.is_empty() and float(queue[0][0]) <= now:
-				var _pushed := buffer.push(queue.pop_front()[1])
+				var _pushed: GSResult = buffer.push(queue.pop_front()[1])
 		host.server_tick(int(state["frame"]))
 
 		for peer in [2, 3]:
@@ -739,7 +739,7 @@ func _lead_phase(ctx: Dictionary, seconds: float) -> void:
 					state["legacy_bytes"] = int(state["legacy_bytes"]) + payload.size()
 					state["legacy_snapshots"] = int(state["legacy_snapshots"]) + 1
 				client.stats.note_rtt(float(state["enet_rtt"]))
-				var _r := client.receive_snapshot(payload)
+				var _r: GSResult = client.receive_snapshot(payload)
 				p["newest"] = maxi(int(p["newest"]), GSNetReader.new(payload).read_uint(32))
 			var ticks := client.clock.advance(1.0 / 60.0)
 			for i in ticks:
@@ -758,7 +758,7 @@ func _lead_phase(ctx: Dictionary, seconds: float) -> void:
 				# next one; what is measured is whether it comes back.
 				if int(p["newest"]) >= 0 and now - started >= 1500.0:
 					p["ahead_max"] = maxi(int(p["ahead_max"]), client.clock.received_tick() - int(p["newest"]))
-			var buffer := host.input_buffer_for(peer)
+			var buffer: GSNetInput.Buffer = host.input_buffer_for(peer)
 			if buffer.late_count + buffer.starved_count > int(p.get("missed_seen", p["missed_at_start"])):
 				p["missed_seen"] = buffer.late_count + buffer.starved_count
 				p["last_miss_ms"] = now - started

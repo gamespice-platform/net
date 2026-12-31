@@ -20,7 +20,7 @@ func _test_snapshot_parts() -> void:
 		if peer_id != 2:
 			return
 		if d != GSNetMessage.Delivery.UNRELIABLE:
-			var _schema := watcher.receive(payload, 1)
+			var _schema: GSResult = watcher.receive(payload, 1)
 			return
 		sent.append(payload)
 
@@ -33,15 +33,15 @@ func _test_snapshot_parts() -> void:
 	var on_server: Array[Movement] = []
 	var on_client: Array[Movement] = []
 	for i in ENTITIES:
-		var spawned := host.spawner.spawn(&"player", 3, Transform3D.IDENTITY, 0)
+		var spawned: GSResult = host.spawner.spawn(&"player", 3, Transform3D.IDENTITY, 0)
 		var server_entity: GSNetIdentity = spawned.value
-		var _mirror := watcher.spawner.spawn_remote(&"player", server_entity.net_id, 3, Transform3D.IDENTITY, 0)
+		var _mirror: GSResult = watcher.spawner.spawn_remote(&"player", server_entity.net_id, 3, Transform3D.IDENTITY, 0)
 		on_server.append(server_entity.behaviours[0] as Movement)
 		on_client.append(watcher.registry.get_identity(server_entity.net_id).behaviours[0] as Movement)
 
 	var deliver := func(payload: PackedByteArray) -> void:
-		var _r := watcher.receive_snapshot(payload)
-		var _a := host.receive_ack_payload(2, watcher.encode_ack())
+		var _r: GSResult = watcher.receive_snapshot(payload)
+		var _a: GSResult = host.receive_ack_payload(2, watcher.encode_ack())
 
 	var at := func(m: Movement) -> float:
 		return float((m.received_values().get(&"position", Vector3.ZERO) as Vector3).x)
@@ -227,7 +227,7 @@ func _parts_check_under_mtu(s: Dictionary, ENTITIES: int) -> void:
 		var _tick := reader.read_uint(32)
 		var count := reader.read_uint(12)
 		# Walk the entities with the client's own declarations, then look at what is left.
-		var _applied := watcher.receive_snapshot(whole)
+		var _applied: GSResult = watcher.receive_snapshot(whole)
 		_check("and it carries no part trailer (%d entities, %d B)" % [count, whole.size()],
 			count == ENTITIES and whole.size() * 8 - _bits_before_trailer(whole, watcher) < 8)
 	sent.clear()
@@ -242,9 +242,9 @@ func _parts_check_max_parts(s: Dictionary, MTU: int) -> void:
 	host.config.mtu = MTU
 	host.config.max_entities_per_snapshot = 0
 	for i in 200:
-		var spawned := host.spawner.spawn(&"player", 3, Transform3D.IDENTITY, 0)
+		var spawned: GSResult = host.spawner.spawn(&"player", 3, Transform3D.IDENTITY, 0)
 		var extra: GSNetIdentity = spawned.value
-		var _mirror := watcher.spawner.spawn_remote(&"player", extra.net_id, 3, Transform3D.IDENTITY, 0)
+		var _mirror: GSResult = watcher.spawner.spawn_remote(&"player", extra.net_id, 3, Transform3D.IDENTITY, 0)
 	host.server_tick(18)
 	var widest := 0
 	for payload in sent:
@@ -277,7 +277,7 @@ func _test_snapshot_thousand() -> void:
 		if peer_id != 2:
 			return
 		if d != GSNetMessage.Delivery.UNRELIABLE:
-			var _schema := watcher.receive(payload, 1)
+			var _schema: GSResult = watcher.receive(payload, 1)
 			return
 		sent.append(payload)
 	host.start()
@@ -308,13 +308,13 @@ func _test_snapshot_thousand() -> void:
 
 	# More than sixteen parts hold: the rest waits for a later tick, nothing overflows or fails to decode.
 	for i in range(ENTITIES, OVERFLOW):
-		var spawned := host.spawner.spawn(&"player", 3, Transform3D.IDENTITY, 0)
+		var spawned: GSResult = host.spawner.spawn(&"player", 3, Transform3D.IDENTITY, 0)
 		var server_entity: GSNetIdentity = spawned.value
-		var _mirror := watcher.spawner.spawn_remote(&"player", server_entity.net_id, 3, Transform3D.IDENTITY, 0)
+		var _mirror: GSResult = watcher.spawner.spawn_remote(&"player", server_entity.net_id, 3, Transform3D.IDENTITY, 0)
 	host.server_tick(tick)
 	var failures_before := watcher.stats.decode_failures
 	for payload in sent:
-		var _r := watcher.receive_snapshot(payload)
+		var _r: GSResult = watcher.receive_snapshot(payload)
 	_check("a world too big for sixteen parts is cut at %d, still within the MTU, and decodes (%d)" % [sent.size(), watcher.stats.decode_failures],
 		sent.size() <= GSNetManager.MAX_SNAPSHOT_PARTS and watcher.stats.decode_failures == failures_before)
 
@@ -330,9 +330,9 @@ func _test_snapshot_thousand() -> void:
 func _spawn_mirrored(host: GSNetManager, watcher: GSNetManager, count: int,
 		on_server: Array[Movement], on_client: Array[Movement]) -> void:
 	for i in count:
-		var spawned := host.spawner.spawn(&"player", 3, Transform3D.IDENTITY, 0)
+		var spawned: GSResult = host.spawner.spawn(&"player", 3, Transform3D.IDENTITY, 0)
 		var server_entity: GSNetIdentity = spawned.value
-		var _mirror := watcher.spawner.spawn_remote(&"player", server_entity.net_id, 3, Transform3D.IDENTITY, 0)
+		var _mirror: GSResult = watcher.spawner.spawn_remote(&"player", server_entity.net_id, 3, Transform3D.IDENTITY, 0)
 		on_server.append(server_entity.behaviours[0] as Movement)
 		on_client.append(watcher.registry.get_identity(server_entity.net_id).behaviours[0] as Movement)
 		on_server[i].position = Vector3(1.0 + i, 0, 0)
@@ -353,8 +353,8 @@ func _thousand_ticks(host: GSNetManager, watcher: GSNetManager, sent: Array[Pack
 			first_parts = sent.size()
 		for payload in sent:
 			largest = maxi(largest, payload.size())
-			var _r := watcher.receive_snapshot(payload)
-			var _a := host.receive_ack_payload(2, watcher.encode_ack())
+			var _r: GSResult = watcher.receive_snapshot(payload)
+			var _a: GSResult = host.receive_ack_payload(2, watcher.encode_ack())
 		sent.clear()
 		arrived = 0
 		for i in count:
@@ -402,7 +402,7 @@ func _test_first_entity_mid_tick() -> void:
 	var modern := host.messages.schema_payload()
 	for peer in [2, 3]:
 		host.add_peer(peer)
-		var _adopted := host.receive(modern, peer)
+		var _adopted: GSResult = host.receive(modern, peer)
 	var keep: Array = []
 	for peer in [2, 3, 0, 0]:
 		var identity: GSNetIdentity = host.spawner.spawn(&"counted", peer, Transform3D.IDENTITY, 0).value
@@ -410,7 +410,7 @@ func _test_first_entity_mid_tick() -> void:
 
 	# The spawner is the one that spawns peer 3's... a third peer, joined with no entity.
 	host.add_peer(4)
-	var _adopted4 := host.receive(modern, 4)
+	var _adopted4: GSResult = host.receive(modern, 4)
 	var spawner_identity := _make_entity(&"counted", 0)
 	var driver := SpawnsFirst.new()
 	driver.name = "Driver"
@@ -421,7 +421,7 @@ func _test_first_entity_mid_tick() -> void:
 	driver.host = host
 	driver.peer = 4
 	driver.at_tick = 3
-	var registered := host.registry.register(spawner_identity, 0, 0, host.config)
+	var registered: GSResult = host.registry.register(spawner_identity, 0, 0, host.config)
 	_check("mid-tick: the driver entity registered", registered.ok)
 	keep.append(spawner_identity)
 
@@ -530,7 +530,7 @@ func _threads_scenario(
 	for i in PEERS:
 		var peer := 2 + i
 		host.add_peer(peer)
-		var _adopted := host.receive(modern if i % 2 == 0 else legacy, peer)
+		var _adopted: GSResult = host.receive(modern if i % 2 == 0 else legacy, peer)
 
 	var behaviours: Array[Counted] = []
 	for i in PEERS + ENTITIES:
@@ -588,7 +588,7 @@ func _threads_scenario(
 		# "held" leaves the accumulators where they are (a native core keeps them until for_peer asks) and reads them every tenth tick only.
 		var held := variant == "held"
 		for i in PEERS:
-			var w := host.budget.record(2 + i) if held else host.budget.for_peer(2 + i)
+			var w: GSNetBudget.PeerBudget = host.budget.record(2 + i) if held else host.budget.for_peer(2 + i)
 			w.window_started_ms = Time.get_ticks_msec() + _scenario_window_ahead_ms
 			if tick % 10 == 1:
 				w.bytes_this_second = 0
@@ -611,18 +611,18 @@ func _threads_scenario(
 		# Lossy acks: each peer loses a different third, and the last never acks at all.
 		for i in PEERS - 1:
 			if (tick + i) % 3 != 0:
-				var _acked := host.receive_ack(2 + i, tick)
+				var _acked: GSResult = host.receive_ack(2 + i, tick)
 
 		var state := []
 		var normal := []
 		for i in PEERS:
 			if held and tick % 10 != 0:
-				var r := host.budget.record(2 + i)
+				var r: GSNetBudget.PeerBudget = host.budget.record(2 + i)
 				starved += r.starved_this_tick
 				state.append([r.starved_this_tick, r.bytes_this_second])
 				normal.append([r.starved_this_tick, r.bytes_this_second])
 				continue
-			var b := host.budget.for_peer(2 + i)
+			var b: GSNetBudget.PeerBudget = host.budget.for_peer(2 + i)
 			starved += b.starved_this_tick
 			state.append([b.accumulators, b.starved_ticks, b.bytes_this_second])
 			normal.append([_sorted_dict(b.accumulators), _sorted_dict(b.starved_ticks), b.bytes_this_second])

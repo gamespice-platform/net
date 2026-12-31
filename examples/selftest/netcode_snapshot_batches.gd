@@ -268,9 +268,9 @@ func _test_native_predict(skip: bool) -> void:
 		for payload in wire:
 			for guest in guests:
 				guest.clock.tick = s + LEAD
-				var _r := guest.receive_snapshot(payload)
+				var _r: GSResult = guest.receive_snapshot(payload)
 				guest.flush_reconcile()
-				var _ack := host.receive_ack_payload(2, guest.encode_ack())
+				var _ack: GSResult = host.receive_ack_payload(2, guest.encode_ack())
 		wire.clear()
 		var offset := guests[0].predictor.visual_offset(on_server.net_id)
 		eased += int(offset != Vector3.ZERO)
@@ -288,13 +288,13 @@ func _native_predict_step(host: GSNetManager, guests: Array[GSNetManager], s: in
 		input.delta = 1.0 / 60.0
 		input.move = move
 		guest.predictor.fixed_now_ms = 1000 + s * 16
-		var _p := guest.local_inputs().push(input)
+		var _p: GSResult = guest.local_inputs().push(input)
 		guest.predictor.predict(guest.registry.predicted(), c, 1.0 / 60.0, input)
 	var copy := DemoInput.new()
 	copy.tick = c
 	copy.delta = 1.0 / 60.0
 	copy.move = move if s % 16 != 0 else Vector2(-1.0, 0.0)
-	var _q := host.input_buffer_for(2).push(copy)
+	var _q: GSResult = host.input_buffer_for(2).push(copy)
 	host.server_tick(s)
 
 
@@ -396,7 +396,7 @@ func _interest_nan(context: Dictionary) -> void:
 	var scores := {0: NAN, 2: 1.0}
 	var two: Array[GSNetIdentity] = [all[0], all[2]]
 	var budget := GSNetBudget.new(context["config"])
-	var order := budget.accumulate(1, two, scores)
+	var order: Array = budget.accumulate(1, two, scores)
 	_check("a NaN score adds nothing to the budget", order[0] == all[2]
 		and float(budget.for_peer(1).accumulators[0]) == 0.0)
 

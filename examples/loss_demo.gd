@@ -216,7 +216,7 @@ func _rig(seed_value: int, stream: bool, loss: float, duplicate: float, base: in
 		if index < 0:
 			return
 		if d != GSNetMessage.Delivery.UNRELIABLE:
-			var _r := rig.clients[index].receive(payload, 1)
+			var _r: GSResult = rig.clients[index].receive(payload, 1)
 			return
 		(rig.down[peer_id] as Link).push(rig.tick, payload)
 	rig.host.start()
@@ -228,12 +228,12 @@ func _rig(seed_value: int, stream: bool, loss: float, duplicate: float, base: in
 	for client in rig.clients:
 		client.spawner.register_factory(&"mover", _build_mover)
 	for i in entities:
-		var spawned := rig.host.spawner.spawn(&"mover", 0, Transform3D.IDENTITY, 0)
+		var spawned: GSResult = rig.host.spawner.spawn(&"mover", 0, Transform3D.IDENTITY, 0)
 		var identity: GSNetIdentity = spawned.value
 		rig.server_side.append(identity.behaviours[0] as Mover)
 		var row: Array = []
 		for client in rig.clients:
-			var _m := client.spawner.spawn_remote(&"mover", identity.net_id, 0, Transform3D.IDENTITY, 0)
+			var _m: GSResult = client.spawner.spawn_remote(&"mover", identity.net_id, 0, Transform3D.IDENTITY, 0)
 			row.append(client.registry.get_identity(identity.net_id).behaviours[0])
 		rig.client_side.append(row)
 	return rig
@@ -271,10 +271,10 @@ func _step(rig: Rig, churn: bool) -> void:
 			if not rig.delivered.has(peer):
 				rig.delivered[peer] = {}
 			rig.delivered[peer][arrived.decode_u32(0)] = true
-			var _r := client.receive_snapshot(item[1])
+			var _r: GSResult = client.receive_snapshot(item[1])
 			(rig.up[peer] as Link).push(rig.tick, client.encode_ack())
 		for item in (rig.up[peer] as Link).due(rig.tick):
-			var _a := rig.host.receive_ack_payload(peer, item[1])
+			var _a: GSResult = rig.host.receive_ack_payload(peer, item[1])
 		for i in rig.server_side.size():
 			var seen := float(((rig.client_side[i][index] as Mover).received_values()
 				.get(&"position", Vector3.ZERO) as Vector3).x)
@@ -466,8 +466,8 @@ func _stale_section() -> void:
 		int(applied.get(&"health", 0)) == 222 and str(applied.get(&"tag", "")) == "new")
 	var lost_before: int = client.stats.snapshots_lost
 	var order_before: int = client.stats.out_of_order
-	var _r1 := client.receive_snapshot(old)
-	var _r2 := client.receive_snapshot(old)
+	var _r1: GSResult = client.receive_snapshot(old)
+	var _r2: GSResult = client.receive_snapshot(old)
 	var after := (rig.client_side[0][0] as Mover).received_values()
 	_check("the stale one, twice, changes nothing (health %s, tag %s)" % [after.get(&"health"), after.get(&"tag")],
 		int(after.get(&"health", 0)) == 222 and str(after.get(&"tag", "")) == "new")

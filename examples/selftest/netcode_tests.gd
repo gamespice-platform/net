@@ -450,7 +450,7 @@ func _test_budget() -> void:
 	var low_first := 0
 
 	for round_index in range(90):
-		var ordered := budget.accumulate(2, candidates, scores)
+		var ordered: Array = budget.accumulate(2, candidates, scores)
 		if ordered[0].net_id == 11:
 			high_first += 1
 			budget.note_sent(2, 11, 10)
@@ -473,12 +473,12 @@ func _test_budget() -> void:
 		many.append(entity)
 		accumulators[entity.net_id] = [0.0, 1.0, 1.0, 0.25, 3.5e6, 1e-9][i % 6] * float(1 + i % 7) \
 			if i % 5 != 0 else rng.randf_range(0.0, 50.0)
-	var by_bits := budget.accumulate(3, many, accumulators)
+	var by_bits: Array = budget.accumulate(3, many, accumulators)
 	var descending := true
 	for i in range(1, by_bits.size()):
 		if float(accumulators[by_bits[i - 1].net_id]) < float(accumulators[by_bits[i].net_id]):
 			descending = false
-	var same_members := by_bits.size() == many.size()
+	var same_members: bool = by_bits.size() == many.size()
 	for entity in many:
 		if not by_bits.has(entity):
 			same_members = false
@@ -541,7 +541,7 @@ func _check_history_skips_orphans(history: GSNetHistory, target: GSNetIdentity) 
 	var errors := EngineErrors.new()
 	OS.add_logger(errors)
 	history.record([target, gone], 40)
-	var guarded := history.rewind([target, gone], 38, 40, 0)
+	var guarded: GSResult = history.rewind([target, gone], 38, 40, 0)
 	history.restore()
 	OS.remove_logger(errors)
 	_check("an entity out of the tree is not recorded", history.position_at(21, 40.0) == null)
@@ -577,13 +577,13 @@ func _test_starved_input() -> void:
 		s.add_peer(5)
 		var body := _in_tree(_make_entity(&"player", 5))
 		body.is_authoritative = true
-		var _reg := s.registry.register(body, 0, 0, s.config)
+		var _reg: GSResult = s.registry.register(body, 0, 0, s.config)
 		for tick in range(1, 6):
 			var input := DemoInput.new()
 			input.tick = tick
 			input.delta = 1.0 / 60.0
 			input.move = Vector2(1.0, 0.0)
-			var _pushed := s.input_buffer_for(5).push(input)
+			var _pushed: GSResult = s.input_buffer_for(5).push(input)
 		for tick in range(1, 61):
 			s.server_tick(tick)
 		var movement := body.behaviours[0] as Movement
@@ -609,7 +609,7 @@ func _test_starved_input() -> void:
 	c.clock.sync_from_server(100, 0.0)
 	c._snapshot_heard_tick = 100
 	var mine := _in_tree(_make_entity(&"player", 5))
-	var _mine_reg := c.registry.register(mine, 22, 0, c.config)
+	var _mine_reg: GSResult = c.registry.register(mine, 22, 0, c.config)
 	var walker := mine.behaviours[0] as Movement
 	var held := []
 	var kept := []
@@ -652,7 +652,7 @@ func _check_late_peer_id() -> void:
 	var _up := late.setup()
 	late.local_peer_id = 7
 	var mine := _make_entity(&"player", 7)
-	var _registered := late.registry.register(mine, 30, 0, late.config)
+	var _registered: GSResult = late.registry.register(mine, 30, 0, late.config)
 	_check("a peer id set after setup reaches the registry", late.registry.local_peer_id() == 7)
 	_check("so the entity it owns is predicted", mine.is_predicted())
 	var ident: GSNetIdentity = mine
@@ -718,7 +718,7 @@ func _test_correction_offsets() -> void:
 	# state moves a player by on every snapshot.
 	client_movement.position += Vector3(0.004, 0.0, 0.0)
 	client_movement._move_body()
-	var _small := predictor.reconcile(client_entity, 10, at_10, buffer, 20, dt)
+	var _small: GSResult = predictor.reconcile(client_entity, 10, at_10, buffer, 20, dt)
 	var small := predictor.visual_offset(client_entity.net_id)
 	_check("a correction under the epsilon is not counted (%d)" % int(predictor.describe()["corrections"]),
 		int(predictor.describe()["corrections"]) == 0)
@@ -728,7 +728,7 @@ func _test_correction_offsets() -> void:
 	# A second correction while the first is easing: added to it, not put in its place.
 	client_movement.position += Vector3(0.3, 0.0, 0.0)
 	client_movement._move_body()
-	var _big := predictor.reconcile(client_entity, 10, at_10, buffer, 20, dt)
+	var _big: GSResult = predictor.reconcile(client_entity, 10, at_10, buffer, 20, dt)
 	var both := predictor.visual_offset(client_entity.net_id)
 	_check("a second correction adds to what is still easing (%.1f mm, 304 expected)" % (both.length() * 1000.0),
 		absf(both.length() - 0.304) < 0.003)

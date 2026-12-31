@@ -183,7 +183,7 @@ func _still_wire(host: GSNetManager, guest: GSNetManager, lossy: bool, compact: 
 	if compact:
 		guest.send_fn = func(_peer: int, payload: PackedByteArray, d: int) -> void:
 			if d != GSNetMessage.Delivery.UNRELIABLE:
-				var _adopted := host.receive(payload, 2)
+				var _adopted: GSResult = host.receive(payload, 2)
 
 
 ## The player on the server and its remote on the guest; their Movement behaviours.
@@ -206,7 +206,7 @@ func _still_deliver(guest: GSNetManager, movement: Movement, wire: Array[Diction
 	var stale := 0
 	for entry in wire:
 		guest.clock.tick = c
-		var applied := guest.receive_snapshot(entry["payload"] as PackedByteArray)
+		var applied: GSResult = guest.receive_snapshot(entry["payload"] as PackedByteArray)
 		if not applied.ok:
 			continue
 		applied_count += 1
@@ -287,7 +287,7 @@ func _standing_still_run(server_moves: bool, lossy: bool, stop_at: int, compact:
 		wire.clear()
 
 		# The acknowledgement rides in front of the next input packet, as every game's does.
-		var _ack := host.receive_ack_payload(2, guest.encode_ack())
+		var _ack: GSResult = host.receive_ack_payload(2, guest.encode_ack())
 
 	var gaps := _still_gaps(server_at, client_at)
 	var tail_bytes := _still_tail_bytes(bytes)

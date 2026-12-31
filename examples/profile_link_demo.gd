@@ -236,12 +236,12 @@ func _test_bad_requests() -> void:
 		"object smuggled": '{"type":"Dictionary","args":[["op","value"],["set",{"type":"Object","class":"Node","props":{}}]]}',
 	}
 	for name in cases:
-		var res := link.handle_from_peer(11, cases[name])
+		var res: GSResult = link.handle_from_peer(11, cases[name])
 		_check(not res.ok, "%s is a GSResult error" % name)
 	_pump()
 	_check(w["clients"][11]["replies"].size() == cases.size(), "every one was answered")
 	_check(_health(w["rt"]) == 50 and w["rt"].revision("npc", "zombie") == 0, "nothing was applied")
-	var tiny := link.handle_from_peer(11, GSNetProfileLink.encode_body({}))
+	var tiny: GSResult = link.handle_from_peer(11, GSNetProfileLink.encode_body({}))
 	_check(not tiny.ok, "an empty request is refused")
 	GSNetProfileLink.max_request_bytes = 16
 	var big := w["clients"][11]["link"].submit(_req("set", "health", 77)) as GSResult
