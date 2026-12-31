@@ -22,8 +22,7 @@ extends GSNetInterest
 var _cells: Dictionary[int, Array] = {}
 var _indexed_count: int = 0
 
-## Uses the native cell index (gs-sim's GSSimInterestGrid, same candidates in the same order), which measured 1.2-1.3x on prepare plus queries.
-## Without the extension (a web export never carries it) the script index runs. Read when [method _prepare] runs.
+## Selects the packed native index or the dictionary-backed index.
 @export var native: bool = true
 
 var _index: RefCounted = null
@@ -36,86 +35,12 @@ func _init() -> void:
 
 ## Rebuilds the index.
 func _prepare(all: Array[GSNetIdentity], _context: Dictionary) -> void:
-	_cells.clear()
-	_indexed_count = 0
-	_slots.clear()
-
-	if _native_wanted():
-		if _index == null:
-			_index = ClassDB.instantiate(&"GSSimInterestGrid") as RefCounted
-		var positions := PackedVector3Array()
-		for identity in all:
-			if identity.always_relevant:
-				continue
-			_slots.append(identity)
-			positions.append(identity.world_position())
-		_index.call(&"build", positions, cell_size, ignore_vertical)  # perf-lint: allow dynamic_call the native class may be absent, so it is not named at parse time
-		_indexed_count = _slots.size()
-		return
-	_index = null
-
-	for identity in all:
-		if identity.always_relevant:
-			# Never queried spatially, so keeping it out of the index keeps the
-			# cells smaller.
-			continue
-
-		var key := _cell_key(identity.world_position())
-
-		if not _cells.has(key):
-			_cells[key] = []
-
-		(_cells[key] as Array).append(identity)
-		_indexed_count += 1
+	GSSimNetTables.prepare_grid(self, all)
 
 
 ## Returns only entities in the cells the observer's radius touches.
-func _candidates(
-	observer: GSNetIdentity,
-	all: Array[GSNetIdentity],
-	_context: Dictionary
-) -> Variant:
-	if observer == null:
-		return null
-	var centre := observer.world_position()
-	if _index != null:
-		if _slots.is_empty():
-			return null
-		var out_native: Array = []
-		for slot: int in _index.call(&"query", centre, radius):
-			out_native.append(_slots[slot])
-		for identity in all:
-			if identity.always_relevant:
-				out_native.append(identity)
-		return out_native
-	if _cells.is_empty():
-		return null
-
-	var reach := int(ceilf(radius / maxf(1.0, cell_size)))
-
-	# Untyped: a worker may build it (GSNetInterest.relevance says why).
-	var out: Array = []
-
-	var cx := int(floorf(centre.x / cell_size))
-	var cy := 0 if ignore_vertical else int(floorf(centre.y / cell_size))
-	var cz := int(floorf(centre.z / cell_size))
-
-	var y_range := [0] if ignore_vertical else range(-reach, reach + 1)
-
-	for dx in range(-reach, reach + 1):
-		for dy in y_range:
-			for dz in range(-reach, reach + 1):
-				var key := _key(cx + dx, cy + int(dy), cz + dz)
-				if _cells.has(key):
-					out.append_array(_cells[key])
-
-	# always_relevant entities are not in the index, so they are added back here or
-	# they would never be replicated under this strategy.
-	for identity in all:
-		if identity.always_relevant:
-			out.append(identity)
-
-	return out
+func _candidates(observer: GSNetIdentity, all: Array[GSNetIdentity], _context: Dictionary) -> Variant:
+	return GSSimNetTables.grid_candidates(self, observer, all)
 
 
 func _is_relevant(
@@ -147,24 +72,6 @@ func _score(
 
 	var distance := observer.world_position().distance_to(entity.world_position())
 	return entity.priority * (1.0 - clampf(distance / maxf(1.0, radius), 0.0, 1.0))
-
-
-func _cell_key(position: Vector3) -> int:
-	return _key(
-		int(floorf(position.x / cell_size)),
-		0 if ignore_vertical else int(floorf(position.y / cell_size)),
-		int(floorf(position.z / cell_size))
-	)
-
-
-## Packs three cell coordinates into one integer key. Dictionary lookups on an int are much cheaper
-## than on a Vector3i or a string, and this runs once per entity per rebuild.
-static func _key(x: int, y: int, z: int) -> int:
-	return ((x & 0x1FFFFF) << 42) | ((y & 0x1FFFFF) << 21) | (z & 0x1FFFFF)
-
-
-func _native_wanted() -> bool:
-	return native and ClassDB.class_exists(&"GSSimInterestGrid")
 
 
 func describe() -> Dictionary:
