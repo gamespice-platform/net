@@ -87,7 +87,7 @@ static func read_batch(reader: GSNetReader, make: Callable) -> Array[GSNetInput]
 
 ## A client's queue of inputs, on both sides of the connection. On the client it is the replay history
 ## for reconciliation.
-class Buffer extends RefCounted:
+class Buffer extends GSSimNetInputBuffer:
 	## Inputs held, oldest first.
 	var _inputs: Array[GSNetInput] = []
 
@@ -127,105 +127,10 @@ class Buffer extends RefCounted:
 	## gs-sim's predictor, told of every change to the inputs while it replays from them ([GSNetPredictor]); null otherwise.
 	var mirror: Object = null
 
-	## gs-sim's queue over this buffer's own members: the order, the late and the double, the arrival lead.
-	static var _queue: Object = ClassDB.instantiate(&"GSSimNetServerTick") if ClassDB.class_exists(&"GSSimNetServerTick") else null
+	var _input_result: Script = GSResult
 
 	func _init(p_capacity: int = 120) -> void:
 		capacity = p_capacity
-
-	## Adds an input, keeping the buffer ordered and bounded. A server reading a packet of
-	## resent inputs calls [method push_batch], which measures the arrival lead on its newest only.
-	# native-twin: GSSimNetServerTick.offer_said
-	func push(input: GSNetInput) -> GSResult:
-		return _queue.offer_said(self, input, GSResult, GSError.CODE_STATE)
-
-	## Adds one packet's inputs, oldest first as [method GSNetInput.read_batch] returns them.
-	## Copies of ticks already simulated are skipped, not counted late; the packet's own (newest)
-	## input is always pushed, and is the only one the arrival lead is measured on.
-	# native-twin: GSSimNetServerTick.offer_batch_said
-	func push_batch(inputs: Array) -> GSResult:
-		return _queue.offer_batch_said(self, inputs, GSResult, GSError.CODE_STATE)
-
-	## The newest tick handed to the simulation, or -1. A server reading a batch of
-	## resent inputs skips the copies at or before it rather than counting each as late.
-	func last_consumed_tick() -> int:
-		return _last_consumed_tick
-
-	## Up to [param count] inputs at or before [param upto_tick], oldest first: what a
-	## client resends with every packet. See [method GSNetInput.write_batch].
-	func recent(count: int, upto_tick: int) -> Array[GSNetInput]:
-		var end: int = _queue.first_from(_inputs, upto_tick + 1)
-		return _inputs.slice(maxi(0, end - maxi(0, count)), end)
-
-	## Takes the input for a tick, or null.
-	# native-twin: GSSimNetServerTick.take
-	func take(tick: int) -> GSNetInput:
-		return _queue.take(self, tick)
-
-	## The input for a tick without removing it. For client-side replay.
-	func peek(tick: int) -> GSNetInput:
-		var at: int = _queue.first_from(_inputs, tick)
-		return _inputs[at] if at < _inputs.size() and _inputs[at].tick == tick else null
-
-	## The newest input for a tick before [param tick], or null when there is none.
-	func latest_before(tick: int) -> GSNetInput:
-		var at: int = _queue.first_from(_inputs, tick)
-		if at > 0:
-			return _inputs[at - 1]
-		return _acknowledged if _acknowledged != null and _acknowledged.tick < tick else null
-
-	## Inputs from [param from_tick] onward, in order. The replay set.
-	func since(from_tick: int) -> Array[GSNetInput]:
-		return _inputs.slice(_queue.first_from(_inputs, from_tick))
-
-	## Drops inputs the server has confirmed. Client-side. Anything at or before the acknowledged tick has
-	## been applied authoritatively and will never be replayed again.
-	# native-twin: GSSimNetServerTick.acknowledge
-	func acknowledge(tick: int) -> int:
-		return _queue.acknowledge(self, tick)
-
-	## Records that a tick had no input available. The server repeats the last input rather than
-	## simulating nothing: a player whose packet was lost should keep moving in a straight line for a
-	## tick, not stop dead and then jerk forward.
-	func note_starved() -> void:
-		starved_count += 1
-
-	func newest() -> GSNetInput:
-		return _inputs[_inputs.size() - 1] if not _inputs.is_empty() else null
-
-	func oldest() -> GSNetInput:
-		return _inputs[0] if not _inputs.is_empty() else null
-
-	func size() -> int:
-		return _inputs.size()
-
-	func is_empty() -> bool:
-		return _inputs.is_empty()
-
-	func clear() -> void:
-		_inputs.clear()
-		if mirror != null:
-			mirror.clear_inputs()
-		_acknowledged = null
-		_last_consumed_tick = -1
-		_newest_tick = -1
-		_lead_min = LEAD_NONE
-		_lead_input_tick = -1
-
-	## The least arrival lead since the last call, as [code]Vector2i(lead, input_tick)[/code],
-	## and starts the next measurement; [code]Vector2i(LEAD_NONE, -1)[/code] when no new input
-	## has arrived since. Server side; [GSNetManager] sends it to a client that reads it.
-	func take_lead_sample() -> Vector2i:
-		var out := Vector2i(_lead_min, _lead_input_tick)
-		_lead_min = LEAD_NONE
-		_lead_input_tick = -1
-		return out
-
-	## How many ticks of input are queued ahead of the simulation. The number to watch on a server:
-	## consistently zero means clients are running too close and their inputs arrive late; consistently
-	## large means they are too far ahead and paying unnecessary input latency.
-	func depth(current_tick: int) -> int:
-		return _inputs.size() - int(_queue.first_from(_inputs, current_tick))
 
 	func describe() -> Dictionary:
 		return {
