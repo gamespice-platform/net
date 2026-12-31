@@ -77,10 +77,6 @@ func _net_removed() -> void:
 ## Fixed-tick simulation. Runs only where this entity can be simulated ([method GSNetIdentity.can_simulate]).
 ## On a predicted entity it runs on the owning client and the server with the same inputs, so it must
 ## be deterministic: no wall clock, unseeded random, or other players' unpredicted state.
-func _net_simulate(_tick: int, _delta: float) -> void:
-	pass
-
-
 ## Whether simulating this behaviour on its owning client would change anything now, asked on a
 ## predicted entity after a reconcile rewound it. False when every behaviour says so (a dead player
 ## simulates nothing) and the rewind is kept without replaying the lead. Default true.
@@ -91,10 +87,6 @@ func _net_predicts() -> bool:
 ## Hands this behaviour the input for [param _tick], before [method _net_simulate]: on the server for
 ## the entities the sending peer owns, on the owning client when predicting and replaying. Default:
 ## ignored. A virtual rather than looked up by name, so the per-tick call is a direct one.
-func _net_apply_input(_input: GSNetInput, _tick: int) -> void:
-	pass
-
-
 ## Extra state [GSNetHistory] records beside position and rotation each tick (a crouch flag, an
 ## animation frame), merged across the entity's behaviours. Default: none, a shared read-only empty
 ## dictionary, so a behaviour that adds nothing allocates nothing.
@@ -103,20 +95,6 @@ func _net_record_history() -> Dictionary:
 
 
 const _NO_HISTORY: Dictionary = {}
-
-
-## Called on a receiving peer after a batch of properties is applied.
-##
-## For work that should happen once per update rather than once per property.
-func _net_state_applied(_tick: int) -> void:
-	pass
-
-
-## Reads a property. Override to compute rather than store. Called every frame on a remote entity after
-## [GSNetInterpolator] wrote the smoothed values, unlike [method _net_state_applied] (snapshot rate).
-## It does not record the tick: it is a render tick, and recording it would make reconciliation rewind to one never sent.
-func _net_interpolated(_tick: int) -> void:
-	pass
 
 
 func _net_read_property(property: StringName) -> Variant:
