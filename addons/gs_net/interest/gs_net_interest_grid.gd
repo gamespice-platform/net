@@ -33,47 +33,6 @@ func _init() -> void:
 	strategy_name = "grid"
 
 
-## Rebuilds the index.
-func _prepare(all: Array[GSNetIdentity], _context: Dictionary) -> void:
-	GSSimNetTables.prepare_grid(self, all)
-
-
-## Returns only entities in the cells the observer's radius touches.
-func _candidates(observer: GSNetIdentity, all: Array[GSNetIdentity], _context: Dictionary) -> Variant:
-	return GSSimNetTables.grid_candidates(self, observer, all)
-
-
-func _is_relevant(
-	observer: GSNetIdentity,
-	entity: GSNetIdentity,
-	_context: Dictionary
-) -> bool:
-	if observer == null:
-		return true
-
-	for tag in always_tags:
-		if entity.has_tag(tag):
-			return true
-
-	# The cell query is a coarse filter — a cell that overlaps the radius contains
-	# entities outside it — so the exact check still runs, on a much smaller set.
-	return observer.world_position().distance_squared_to(
-		entity.world_position()
-	) <= radius * radius
-
-
-func _score(
-	observer: GSNetIdentity,
-	entity: GSNetIdentity,
-	_context: Dictionary
-) -> float:
-	if observer == null:
-		return entity.priority
-
-	var distance := observer.world_position().distance_to(entity.world_position())
-	return entity.priority * (1.0 - clampf(distance / maxf(1.0, radius), 0.0, 1.0))
-
-
 func describe() -> Dictionary:
 	var d := super.describe()
 	d["cell_size"] = cell_size
@@ -84,8 +43,3 @@ func describe() -> Dictionary:
 	return d
 
 
-## Thread-safe as itself, not as a subclass: see [method GSNetInterest.is_thread_safe].
-## Reads only frozen positions, the identities' fields, its own exports and the index ([member _cells], or the native one: its `query` changes
-## nothing, so workers share it), built on the main thread by [method _prepare].
-func is_thread_safe() -> bool:
-	return (get_script() as Script).get_global_name() == &"GSNetInterestGrid"
