@@ -22,6 +22,7 @@ enum Authority {
 }
 
 const _Statics := preload("gs_net_behaviour_statics.gd")
+var _identity_statics: Script = _Statics
 
 ## Emitted on every peer once the entity is registered and its id is known.
 signal net_spawned(net_id: int)
@@ -147,43 +148,6 @@ func _ready() -> void:
 		entity = get_parent()
 
 	_collect_behaviours()
-
-
-## Finds the behaviours this identity replicates. Searched from [member entity] rather than from this
-## node, so behaviours can be siblings of the identity — which is the natural layout when the identity
-## is a child of the entity.
-func _collect_behaviours() -> void:
-	behaviours.clear()
-	history_seen = -1
-
-	var root := entity if entity != null else self
-	_collect_from(root)
-
-	for behaviour in behaviours:
-		behaviour.identity = self
-	_Statics.layout_version += 1
-
-
-## How many behaviours one entity may carry. Private: the width is the wire's.
-const _MAX_BEHAVIOURS := 63
-
-
-## Walks the subtree, stopping at nested identities. A child entity with its own [GSNetIdentity] owns
-## its own behaviours; claiming them here would replicate them twice and under the wrong id.
-func _collect_from(node: Node) -> void:
-	for child in node.get_children():
-		if child is GSNetIdentity and child != self:
-			continue
-
-		if child is GSNetBehaviour:
-			# The count travels in 6 bits (GSNetManager's snapshot entity header) and the
-			# writer masks silently: a 64th behaviour would be sent as a count of 0.
-			if behaviours.size() >= _MAX_BEHAVIOURS:
-				push_error("%s: behaviour %s refused, an entity carries at most %d (6-bit count)." % [name, child.name, _MAX_BEHAVIOURS])
-			else:
-				behaviours.append(child as GSNetBehaviour)
-
-		_collect_from(child)
 
 
 ## [GSNetHistory]'s list of the behaviours that add state to a sample, and how many [member behaviours] it was made from.
