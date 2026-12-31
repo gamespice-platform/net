@@ -58,11 +58,6 @@ var _config: GSNetConfig = null
 var _read_tick: int = -1
 
 
-## Declare replicated properties here, with [method replicate].
-func _register_net_vars() -> void:
-	pass
-
-
 ## Called once this entity has a network id, on every peer: the place for setup that needs
 ## [member GSNetIdentity.is_owner] or authority, neither known in [method Node._ready].
 func _net_ready() -> void:
