@@ -1,5 +1,5 @@
 class_name GSNetHistory
-extends RefCounted
+extends GSSimNetHistoryHost
 
 ## Past positions of every entity, so the server can judge a shot the way the shooter saw it. [b]The
 ## problem lag compensation solves.[/b] A client renders remote players interpolated into the past —
@@ -29,6 +29,9 @@ class Sample extends RefCounted:
 
 
 var config: GSNetConfig
+var _history_sample: Script = Sample
+var _history_result: Script = GSResult
+var _history_log: Script = GSLog
 
 ## GameSpice Sim's class that holds the samples and moves the entities, one call per tick or rewind (docs/native.md).
 const NATIVE_CLASS := &"GSSimNetHistory"
@@ -45,133 +48,6 @@ func _init(p_config: GSNetConfig) -> void:
 	_native = ClassDB.instantiate(NATIVE_CLASS) as RefCounted
 	if _native == null:
 		GSLog.error(CHANNEL, "GameSpice Sim's library is missing: shots are judged without lag compensation", {"class": NATIVE_CLASS})
-
-
-## Records the current state of every entity. Called once per snapshot on the server.
-## One not in the scene tree is not recorded; a behaviour adds state through [method GSNetBehaviour._net_record_history].
-func record(identities: Array[GSNetIdentity], tick: int) -> void:
-	if config.enable_lag_compensation and _native != null:
-		_native.record_identities(self, identities, tick, config.history_samples())
-
-
-## [param net_id] at [param tick], between the two samples around it; null when it was never recorded.
-# native-twin: GSSimNetHistory.sample
-func sample_at(net_id: int, tick: float) -> Sample:
-	return _native.sample(Sample, net_id, tick)
-
-
-## Moves entities to where they were at [param target_tick]. [b]Must be paired with [method
-## restore].[/b] Leaving the world rewound means every subsequent operation that tick — physics, other
-## players' shots, the next snapshot — happens in the past.
-func rewind(
-	identities: Array[GSNetIdentity],
-	target_tick: int,
-	current_tick: int,
-	exclude_net_id: int = 0
-) -> GSResult:
-	if not config.enable_lag_compensation or _native == null:
-		return GSResult.fail(
-			GSError.CODE_UNSUPPORTED, "Lag compensation is disabled."
-		)
-
-	if is_rewound():
-		return GSResult.fail(
-			GSError.CODE_STATE,
-			"The world is already rewound.",
-			"restore() before rewinding again"
-		)
-
-	var behind := current_tick - target_tick
-
-	if behind < 0:
-		return GSResult.fail(
-			GSError.CODE_INVALID,
-			"Cannot rewind to a future tick.",
-			"target %d, current %d" % [target_tick, current_tick]
-		)
-
-	# The bound that stops a client claiming an arbitrary latency. A claim past it is
-	# clamped rather than refused: a player on a genuinely terrible connection should
-	# still get compensation, just not unlimited compensation.
-	var max_ticks := config.max_rewind_ticks()
-	var clamped_tick := target_tick
-
-	if behind > max_ticks:
-		_refused += 1
-		clamped_tick = current_tick - max_ticks
-		GSLog.debug(
-			CHANNEL,
-			"rewind clamped to the maximum",
-			{"asked": behind, "max": max_ticks}
-		)
-
-	var moved: int = _native.rewind_identities(identities, float(clamped_tick), exclude_net_id)
-	_rewinds += 1
-
-	return GSResult.success({
-		"rewound": moved,
-		"tick": clamped_tick,
-		"ticks_back": current_tick - clamped_tick,
-	})
-
-
-## Puts every rewound entity back where it was. Safe to call when nothing is rewound, so it can go in a
-## deferred block without a guard.
-func restore() -> int:
-	return _native.restore() if _native != null else 0
-
-
-## Runs [param body] with the world rewound, restoring afterwards. The safe form, and the one to use.
-func with_rewind(
-	identities: Array[GSNetIdentity],
-	target_tick: int,
-	current_tick: int,
-	exclude_net_id: int,
-	body: Callable
-) -> Variant:
-	var rewound := rewind(identities, target_tick, current_tick, exclude_net_id)
-
-	if not rewound.ok:
-		# Still run the test, against the present. A refused rewind should not mean a
-		# shot silently does nothing.
-		return body.call()
-
-	var result: Variant = body.call()
-	restore()
-	return result
-
-
-## Where an entity was at a tick, without moving anything. For tests that do their own maths rather
-## than using the physics engine — a hitscan against a capsule, a proximity check.
-func position_at(net_id: int, tick: float) -> Variant:
-	return _native.position_at(net_id, tick)
-
-
-## The tick a client was rendering, given its ping and the interpolation delay. What a shot should be
-## judged against: the client saw the world half a round trip ago, delayed by its own interpolation
-## buffer on top.
-func client_view_tick(
-	current_tick: int,
-	rtt_ms: float,
-	interpolation_delay_ticks: float
-) -> int:
-	var latency_ticks := (rtt_ms * 0.5) / 1000.0 * float(config.tick_rate)
-	return current_tick - int(roundf(latency_ticks + interpolation_delay_ticks))
-
-
-func forget(net_id: int) -> void:
-	if _native != null:
-		_native.forget(net_id)
-
-
-func clear() -> void:
-	restore()
-	if _native != null:
-		_native.clear()
-
-
-func is_rewound() -> bool:
-	return _native != null and int(_native.rewound()) > 0
 
 
 func describe() -> Dictionary:
