@@ -289,7 +289,7 @@ func despawn(net_id: int) -> GSResult:
 	if registry == null:
 		return GSResult.fail(GSError.CODE_STATE, "Spawner has no registry.")
 
-	var identity := registry.get_identity(net_id)
+	var identity: GSNetIdentity = registry.get_identity(net_id)
 
 	if identity == null:
 		return GSResult.fail(
@@ -310,7 +310,7 @@ func despawn(net_id: int) -> GSResult:
 
 ## Removes every entity a peer owned. Returns how many.
 func despawn_owned_by(peer_id: int) -> int:
-	var taken := registry.owned_by(peer_id)
+	var taken: Array[GSNetIdentity] = registry.owned_by(peer_id)
 
 	for identity in taken:
 		despawn(identity.net_id)

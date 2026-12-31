@@ -28,7 +28,7 @@ func _ledger_drop(peer_id: int) -> void:
 ## Said once a run: an entity no part can hold.
 func _warn_oversize(net_id: int, bytes: int) -> void:
 	_warned_oversize = true
-	var big := registry.get_identity(net_id)
+	var big: GSNetIdentity = registry.get_identity(net_id)
 	GSLog.warn(CHANNEL, "an entity's state alone is bigger than the snapshot MTU; it is sent oversized", {  # perf-lint: allow alloc said once a run
 		"net_id": net_id, "prefab": str(big.prefab_id) if big != null else "",  # perf-lint: allow string_build said once a run
 		"bytes": bytes, "mtu": config.mtu,

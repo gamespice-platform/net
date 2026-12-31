@@ -1,6 +1,6 @@
 @tool
 class_name GSNetIdentity
-extends Node
+extends GSSimNetIdentityNode
 
 ## Makes the node it is attached to a networked entity. Add one as a child of anything that needs to
 ## exist on more than one machine.
@@ -214,26 +214,6 @@ func _on_registered(assigned_id: int, tick: int, authoritative: bool, local_peer
 	)
 
 
-func _on_unregistered() -> void:
-	if not _registered:
-		return
-
-	net_despawned.emit(net_id)
-
-	for behaviour in behaviours:
-		behaviour._net_removed()
-		# Its records go with the registration: registered again, it is adopted afresh.
-		if behaviour._native_core != null:
-			behaviour._native_core.forget_view(behaviour, -1)
-			behaviour._native_core = null
-
-	_registered = false
-
-
-func is_registered() -> bool:
-	return _registered
-
-
 ## Changes the owner, notifying both sides. Used for pickups, vehicles, possession — anything where
 ## control transfers.
 func set_owner_peer(new_peer_id: int, local_peer: int) -> void:
@@ -256,11 +236,6 @@ func set_owner_peer(new_peer_id: int, local_peer: int) -> void:
 	)
 
 
-## Whether this process may simulate the entity's own movement.
-func can_simulate() -> bool:
-	return _compute_simulates()
-
-
 func _compute_simulates() -> bool:
 	match authority:
 		Authority.SERVER:
@@ -273,24 +248,6 @@ func _compute_simulates() -> bool:
 	return false
 
 
-## Whether this process's state should be sent rather than received.
-func should_send() -> bool:
-	match authority:
-		Authority.SERVER:
-			return is_authoritative
-		Authority.CLIENT:
-			return is_owner
-		Authority.SHARED:
-			return is_authoritative
-	return false
-
-
-## Whether the local peer predicts this entity. True for a shared-authority entity the local peer owns
-## — the case prediction and reconciliation exist for.
-func is_predicted() -> bool:
-	return predicted
-
-
 ## Recomputes what is kept of [member authority], [member is_owner] and [member is_authoritative].
 func _settle_roles() -> void:
 	predicted = _compute_predicted()
@@ -301,21 +258,6 @@ func _compute_predicted() -> bool:
 	return authority == Authority.SHARED and is_owner and not is_authoritative
 
 
-## [method world_position] as it is now, kept and answered until [method thaw_position].
-func freeze_position() -> void:
-	_position_frozen = false
-	_frozen_position = world_position()
-	_position_frozen = true
-
-
-func is_position_frozen() -> bool:
-	return _position_frozen
-
-
-func thaw_position() -> void:
-	_position_frozen = false
-
-
 ## [GSNetHistory]'s list of the behaviours that add state to a sample, and how many [member behaviours] it was made from.
 var history_behaviours: Array[GSNetBehaviour] = []
 var history_seen: int = -1
@@ -324,34 +266,6 @@ var simulate_behaviours: Array[GSNetBehaviour] = []
 
 var _frozen_position: Vector3 = Vector3.ZERO
 var _position_frozen: bool = false
-
-
-## World position, for interest management and lag compensation. Reads whichever transform the entity
-## actually has, so a 2D game works without a separate code path.
-func world_position() -> Vector3:
-	if _position_frozen:
-		return _frozen_position
-	if entity == null or not is_instance_valid(entity):
-		return Vector3.ZERO
-
-	# [b]In the tree as well as valid, and the second is not enough.[/b] A game is allowed to take a
-	# replicated node out of the tree between ticks — a round re-laying its map does exactly that, and it
-	# does it from inside this addon's own loop over identities.
-	if not (entity as Node).is_inside_tree():
-		return Vector3.ZERO
-
-	if entity is Node3D:
-		return (entity as Node3D).global_position
-
-	if entity is Node2D:
-		var p := (entity as Node2D).global_position
-		return Vector3(p.x, p.y, 0.0)
-
-	return Vector3.ZERO
-
-
-func has_tag(tag: String) -> bool:
-	return interest_tags.has(tag)
 
 
 func describe() -> Dictionary:

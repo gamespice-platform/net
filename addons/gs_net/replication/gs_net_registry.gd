@@ -1,10 +1,10 @@
 class_name GSNetRegistry
-extends RefCounted
+extends GSSimNetRegistry
 
 ## The net-id table: which entities exist, and how to find one. Ids are allocated by the authority and
 ## never reused within a session.
 
-static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class_exists(&"GSSimNetGlue") else null
+var _registry_result: Script = GSResult
 
 const CHANNEL := "net.registry"
 
@@ -28,9 +28,6 @@ var _all_dirty := true
 
 ## Rises whenever [member _by_id] changes, so a walk can tell in one read that nothing left the table under it.
 var _changes := 0
-
-## gs-sim's reads of this table.
-static var _tables: Object = ClassDB.instantiate(&"GSSimNetTables") if ClassDB.class_exists(&"GSSimNetTables") else null
 
 ## [method predicted]'s list, and the [member _changes] and predicted version it was built at.
 var _predicted: Array[GSNetIdentity] = []
@@ -72,11 +69,6 @@ func local_peer_id() -> int:
 
 func is_authority() -> bool:
 	return _is_authority
-
-
-func _table_changed() -> void:
-	_all_dirty = true
-	_changes += 1
 
 
 ## Allocates the next id. Authority only.
@@ -154,66 +146,6 @@ func register(
 	return GSResult.success(assigned)
 
 
-## Removes an entity from the table. Does not free the node. Freeing is the caller's decision: a
-## despawn may mean "destroyed" or "left my interest set", and only the caller knows which.
-func unregister(net_id: int) -> GSResult:
-	if not _by_id.has(net_id):
-		return GSResult.fail(
-			GSError.CODE_INVALID, "No entity with id %d." % net_id  # perf-lint: allow string_build error path
-		)
-
-	# [b]The node may already be gone.[/b] The registry holds identities it does not own.
-	var stored: Variant = _by_id[net_id]
-
-	if not is_instance_valid(stored):
-		_by_id.erase(net_id)
-		_table_changed()
-		owners_version += 1
-		for owner_id in _by_owner:
-			(_by_owner[owner_id] as Array).erase(net_id)
-		_remember_removed(net_id)
-		unregistered.emit(net_id, null)
-		return GSResult.success(null)
-
-	var identity: GSNetIdentity = stored
-
-	_by_id.erase(net_id)
-	_table_changed()
-
-	if _by_owner.has(identity.owner_peer_id):
-		(_by_owner[identity.owner_peer_id] as Array).erase(net_id)
-		owners_version += 1
-
-	_remember_removed(net_id)
-
-	identity._on_unregistered()
-	unregistered.emit(net_id, identity)
-
-	return GSResult.success(identity)
-
-
-func _remember_removed(net_id: int, now_ms: int = Time.get_ticks_msec()) -> void:
-	_recently_removed[net_id] = now_ms
-
-	if _recently_removed.size() > REMOVED_MEMORY:
-		# Drop the oldest. An exact LRU is not worth it — this only suppresses log
-		# spam, and being wrong means one extra warning.
-		var oldest := -1
-		var oldest_at := 0x7FFFFFFFFFFFFFFF  # get_ticks_msec passes 31 bits after 24.8 days
-		for id in _recently_removed:
-			if int(_recently_removed[id]) < oldest_at:
-				oldest_at = int(_recently_removed[id])
-				oldest = id
-		if oldest >= 0:
-			_recently_removed.erase(oldest)
-
-
-## Whether an id was recently removed. Lets a receiver drop a late update for a despawned entity
-## without logging it as unknown — which would otherwise fire every tick until the sender notices.
-func was_recently_removed(net_id: int) -> bool:
-	return _recently_removed.has(net_id)
-
-
 ## Re-parents ownership of an entity.
 func change_owner(net_id: int, new_peer_id: int) -> GSResult:
 	if not _by_id.has(net_id):
@@ -237,36 +169,12 @@ func change_owner(net_id: int, new_peer_id: int) -> GSResult:
 	return GSResult.success(identity)
 
 
-## The entity [param net_id] names, or null. One whose node was freed without being unregistered is dropped here.
-# native-twin: GSSimNetTables.identity
-func get_identity(net_id: int) -> GSNetIdentity:
-	return _tables.identity(self, net_id)
-
-
-func has(net_id: int) -> bool:
-	return get_identity(net_id) != null
-
-
-## Every identity still worth walking, and the freed ones dropped as they are found. The same array until the registry
-## changes: read it, do not change it.
-# native-twin: GSSimNetTables.all
-func all() -> Array[GSNetIdentity]:
-	return _tables.all(self)
-
-
 func ids() -> PackedInt64Array:
 	var out := PackedInt64Array()
 	for net_id in _by_id:
 		out.append(net_id)
 	out.sort()
 	return out
-
-
-## Entities owned by a peer.
-# native-twin: GSSimNetGlue.owned_by
-func owned_by(peer_id: int) -> Array[GSNetIdentity]:
-	var out: Array[GSNetIdentity] = []
-	return _glue.owned_by(self, peer_id, out)
 
 
 ## Entities carrying an interest tag.
@@ -278,16 +186,9 @@ func with_tag(tag: String) -> Array[GSNetIdentity]:
 	return out
 
 
-## Entities the local peer predicts. The same array until one is added, freed or changes [member GSNetIdentity.predicted]:
-## read it, do not change it.
-# native-twin: GSSimNetTables.predicted
-func predicted() -> Array[GSNetIdentity]:
-	return _tables.predicted(self)
-
-
 ## Removes and returns every entity a peer owned. What a disconnect calls.
 func take_owned_by(peer_id: int) -> Array[GSNetIdentity]:
-	var taken := owned_by(peer_id)
+	var taken: Array[GSNetIdentity] = owned_by(peer_id)
 
 	for identity in taken:
 		unregister(identity.net_id)
