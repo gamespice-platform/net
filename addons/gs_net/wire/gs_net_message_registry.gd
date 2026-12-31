@@ -6,6 +6,7 @@ extends GSSimNetMessageRegistry
 ## direction-checked and dispatched exactly like the built-in ones.
 
 var _registry_result: Script = GSResult
+var _registry_messages: Array[GSNetMessage] = []
 var _registry_writer: Script = GSNetWriter
 var _registry_log: Script = GSLog
 
