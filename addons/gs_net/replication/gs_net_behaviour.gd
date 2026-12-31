@@ -13,31 +13,9 @@ extends "gs_net_behaviour_receive.gd"
 const _MAX_NET_VARS := 63
 
 
-## Declares a replicated property. Returns the [GSNetVar] for chaining.
-##
-## Past [constant _MAX_NET_VARS] it is refused with an error and returned unregistered, rather than aliasing another property.
-func replicate(property: StringName, type: GSNetVar.Type) -> GSNetVar:
-	var declaration := GSNetVar.make(property, type)
-	declaration.bind_config(_config)
-	if net_vars.size() >= _MAX_NET_VARS:
-		push_error("%s: replicate(%s) refused, a behaviour replicates at most %d properties (6-bit index)." % [name, property, _MAX_NET_VARS])  # perf-lint: allow string_build setup error path
-		return declaration
-	net_vars.append(declaration)
-	return declaration
-
-
-## Declares a property with a custom codec.
-##
-## Shorthand for [code]replicate(name, CUSTOM).codec(w, r)[/code], the path for any type GameSpice Net does not know.
-func replicate_custom(
-	property: StringName,
-	writer_fn: Callable,
-	reader_fn: Callable
-) -> GSNetVar:
-	return replicate(property, GSNetVar.Type.CUSTOM).codec(writer_fn, reader_fn)
-
-
 const _net_writer := GSNetWriter
+var _net_var_type: Script = GSNetVar
+var _custom_kind: int = GSNetVar.Type.CUSTOM
 
 
 var _estimate_owner: int = -1
