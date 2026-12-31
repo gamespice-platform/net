@@ -362,12 +362,6 @@ func position_bits() -> int:
 	)
 
 
-## Transform history samples kept per entity. Sized from [member tick_rate] rather than [member
-## snapshot_rate] even though history is normally recorded per snapshot.
-func history_samples() -> int:
-	return maxi(2, int(ceilf(history_sec * float(tick_rate))) + 2)
-
-
 func max_rewind_ticks() -> int:
 	return int(max_rewind_sec * float(tick_rate))
 
