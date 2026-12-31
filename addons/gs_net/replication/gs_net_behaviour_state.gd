@@ -1,8 +1,10 @@
 @tool
-extends Node
+extends GSSimNetBehaviourNode
 
 ## The per-peer view and encode-cache records of [GSNetBehaviour], in a base file of their own.
 ## Nothing here is used on its own.
+
+var _state_result: Script = GSResult
 
 const CHANNEL := "net.behaviour"
 
