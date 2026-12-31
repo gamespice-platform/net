@@ -80,14 +80,6 @@ var skipped: int = 0
 var _skipped_noted: Dictionary = {}
 
 
-## The wire id a type name travels as. The same number in every build that has the type.
-## Derived from the name alone, so a message's bytes are its only contract: append fields, never
-## reorder or retype one.
-static func wire_id_for(type_name: StringName) -> int:
-	var digest := GSHash.sha256_text(String(type_name))
-	return digest.substr(0, 8).hex_to_int()
-
-
 ## Registers a message type. [param script] must extend [GSNetMessage].
 func register(
 	type_name: StringName,
@@ -173,112 +165,6 @@ func register(
 
 	_schema_hash = ""
 	return GSResult.success(type_name)
-
-
-## Sets the handler for a type. Signature: [code]func(message: GSNetMessage) -> void[/code].
-func on(type_name: StringName, handler: Callable) -> GSResult:
-	if not _by_name.has(type_name):
-		return GSResult.fail(
-			GSError.CODE_INVALID, "Unknown message type '%s'." % type_name
-		)
-
-	_by_name[type_name]["handler"] = handler
-	return GSResult.success(type_name)
-
-
-## Closes the schema. Called automatically on first use. Ids no longer depend on the set, so sealing
-## renumbers nothing -- it exists because the table a peer was sent is a promise.
-func seal() -> void:
-	if _sealed:
-		return
-
-	_sealed = true
-	_schema_hash = _compute_schema_hash()
-
-	GSLog.info(
-		CHANNEL,
-		"message schema sealed",
-		{
-			"types": _by_name.size(),
-			"required": required_names().size(),
-			"hash": _schema_hash.substr(0, 12),
-		}
-	)
-
-
-func is_sealed() -> bool:
-	return _sealed
-
-
-## A hash of what a peer MUST share with this one, for display and for a handshake. [b]Only the
-## required types' names.[/b] An extra optional type must not read as incompatible.
-func schema_hash() -> String:
-	if not _sealed:
-		seal()
-	if _schema_hash == "":
-		_schema_hash = _compute_schema_hash()
-	return _schema_hash
-
-
-func _compute_schema_hash() -> String:
-	# Sorted as Strings, not StringNames: `Array.sort()` on StringNames compares interned
-	# pointers, which is the order the names happened to be created in and differs between
-	# two processes -- the bug that once gave two peers different wire ids for one type.
-	return GSHash.sha256_text("|".join(required_names()))
-
-
-## What to tell a player, and what to log, when two schemas cannot work together. Null when they can.
-## [b]Says who has to update, not which messages differ.[/b] A player cannot do anything about a
-## message type; the names go in the detail, for the operator reading the same line in a log.
-static func explain(
-	missing_there: PackedStringArray,
-	missing_here: PackedStringArray,
-	conflicts: PackedStringArray,
-	is_server: bool
-) -> GSError:
-	if missing_there.is_empty() and missing_here.is_empty() and conflicts.is_empty():
-		return null
-
-	var message := ""
-	var parts := PackedStringArray()
-
-	if not missing_there.is_empty():
-		message = (
-			"This server's game needs a newer game client." if is_server
-			else "This server is running an older version of this game."
-		)
-		parts.append("the %s does not know the required message types: %s"
-			% ["client" if is_server else "server", ", ".join(missing_there)])
-
-	if not missing_here.is_empty():
-		if message == "":
-			message = (
-				"This game client is newer than the server's game." if is_server
-				else "This server's game needs a newer game client."
-			)
-		parts.append("this %s does not know the required message types: %s"
-			% ["server" if is_server else "client", ", ".join(missing_here)])
-
-	if not conflicts.is_empty():
-		if message == "":
-			message = "This server and this game client cannot tell two of their messages apart."
-		parts.append("these types share a wire id: %s" % ", ".join(conflicts))
-
-	return GSError.make(GSError.CODE_VERSION, message, "; ".join(parts))
-
-
-func refusal_of(peer_id: int) -> GSError:
-	return _refused.get(peer_id)
-
-
-
-
-static func _frame(writer: GSNetWriter, id: int, body: GSNetWriter) -> void:
-	writer.write_uint(id, ID_BITS)
-	writer.write_varint(body.bit_length())
-	# Aligned so the body's own byte alignment -- `write_bytes` and `write_string` align
-	# as they go -- means the same thing to the reader as it did to the writer.
-	writer.write_aligned_bytes(body.to_bytes())
 
 
 ## Types said to have no handler, by name.
