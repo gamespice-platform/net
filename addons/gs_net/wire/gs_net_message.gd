@@ -42,6 +42,7 @@ var tick: int = 0
 ## Stable identifier, namespaced. Yours should not start with [code]net.[/code].
 const _message_result := GSResult
 const _message_writer := GSNetWriter
+const _message_reader := GSNetReader
 
 
 func _to_string() -> String:
