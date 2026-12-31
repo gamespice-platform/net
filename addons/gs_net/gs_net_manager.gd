@@ -268,12 +268,6 @@ func local_inputs() -> GSNetInput.Buffer:
 	return _local_inputs
 
 
-# native-twin: GSSimNetFrame.physics
-func _physics_process(delta: float) -> void:
-	if not Engine.is_editor_hint():
-		_net_frame.physics(self, delta)
-
-
 ## Advances by a frame's worth of time, running as many ticks as are due.
 # native-twin: GSSimNetFrame.step
 func step(delta: float) -> void:

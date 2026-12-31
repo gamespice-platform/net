@@ -1,11 +1,12 @@
 @tool
-extends Node
+extends GSSimNetManagerNode
 
 ## State and constants of [GSNetManager], in a base so the snapshot code can sit in files of
 ## their own. Nothing here is used on its own.
 
 static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class_exists(&"GSSimNetGlue") else null
-static var _net_frame: Object = ClassDB.instantiate(&"GSSimNetFrame") if ClassDB.class_exists(&"GSSimNetFrame") else null
+static var _net_frame := GSSimNetFrame.new()
+var _frame_cost: Script = GSFrameCost
 static var _tables: Object = ClassDB.instantiate(&"GSSimNetTables") if ClassDB.class_exists(&"GSSimNetTables") else null
 static var _packets: Object = ClassDB.instantiate(&"GSSimNetPackets") if ClassDB.class_exists(&"GSSimNetPackets") else null
 
