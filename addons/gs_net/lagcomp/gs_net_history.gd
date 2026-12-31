@@ -34,9 +34,6 @@ var config: GSNetConfig
 const NATIVE_CLASS := &"GSSimNetHistory"
 ## Unused: there is one path. Kept for games that still set it.
 static var native_enabled := true
-## Whether a behaviour script redefines [code]_net_record_history[/code].
-static var _adds_extra: Dictionary[Script, bool] = {}
-
 var _native: RefCounted = null
 
 var _rewinds: int = 0
@@ -55,20 +52,6 @@ func _init(p_config: GSNetConfig) -> void:
 func record(identities: Array[GSNetIdentity], tick: int) -> void:
 	if config.enable_lag_compensation and _native != null:
 		_native.record_identities(self, identities, tick, config.history_samples())
-
-
-## The behaviours whose script redefines [code]_net_record_history[/code]: asking the rest is a call each per tick for nothing. The library asks when an entity's number of behaviours changed.
-static func _extra_behaviours(identity: GSNetIdentity) -> Array[GSNetBehaviour]:
-	if identity.history_seen != identity.behaviours.size():
-		identity.history_seen = identity.behaviours.size()
-		identity.history_behaviours.clear()
-		for behaviour in identity.behaviours:
-			var script: Script = behaviour.get_script()
-			if not _adds_extra.has(script):
-				_adds_extra[script] = not GSNativeHooks.overrides(script, GSNetBehaviour, ["_net_record_history"]).is_empty()  # perf-lint: allow alloc once per behaviour script
-			if _adds_extra[script]:
-				identity.history_behaviours.append(behaviour)
-	return identity.history_behaviours
 
 
 ## [param net_id] at [param tick], between the two samples around it; null when it was never recorded.

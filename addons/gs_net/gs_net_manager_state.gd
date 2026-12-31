@@ -8,7 +8,9 @@ static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class
 static var _net_frame := GSSimNetFrame.new()
 var _frame_cost: Script = GSFrameCost
 static var _tables: Object = ClassDB.instantiate(&"GSSimNetTables") if ClassDB.class_exists(&"GSSimNetTables") else null
+var _packet_log: Script = GSLog
 var _packet_result: Script = GSResult
+var _budget_script: Script = GSNetBudget
 var _packet_probe: Script = GSNetCostProbe
 var _writer_type: Script = GSNetWriter
 

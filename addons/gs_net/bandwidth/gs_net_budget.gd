@@ -49,14 +49,6 @@ class PeerBudget extends RefCounted:
 		peer_id = p_peer_id
 		window_started_ms = Time.get_ticks_msec()
 
-	## The counters in the order [code]GSSimNetCore.submit_ledger[/code] loads them.
-	func ledger_counters() -> PackedFloat64Array:
-		return PackedFloat64Array([  # perf-lint: allow alloc only for a peer the native core does not hold yet
-			bytes_this_second, packets_this_second, window_started_ms, bytes_per_sec, packets_per_sec,
-			starved_this_tick, total_starved, 1.0 if was_starving else 0.0,
-		])
-
-
 var config: GSNetConfig
 
 ## peer_id -> PeerBudget

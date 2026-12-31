@@ -5,9 +5,6 @@ extends "gs_net_manager_state.gd"
 ## between snapshots, so a snapshot is one submit and one finish in the core rather than a job, a
 ## record and a result per peer.
 
-const _LEDGER_FLAG_COMPACT := 1
-const _LEDGER_FLAG_LEADS := 2
-
 ## Acks the core has not taken yet, (peer, tick, ring size) each; kept only while [member _ledger_live].
 var _ledger_acks := PackedInt64Array()
 var _ledger_live: bool = false
@@ -32,38 +29,6 @@ func _ledger_drop(peer_id: int) -> void:
 # native-twin: GSSimNetGlue.send_ledger
 func _send_ledger(core: Object, phase: int, period: int, context: Dictionary) -> int:  # perf-lint: allow untyped_array the interest strategy's own mixed context
 	return _glue.send_ledger(self, core, phase, period, context, GSNetInput.Buffer.LEAD_NONE)
-
-
-## Appends what the core does not hold of [param peer_id] to [param loads]: a peer's first send, and the first after
-## the script read or changed its record or its build announced other features.
-func _ledger_load(core: Object, loads: Array, peer_id: int, version: int) -> void:  # perf-lint: allow untyped_array a mixed VarArray for the native core
-	var record := budget.record(peer_id)
-	if record._native != null and record._native != core:
-		budget.for_peer(peer_id)
-	var fresh := record._native != core
-	var flags := 0
-	if messages.peer_supports(peer_id, GSNetMessageRegistry.FEATURE_UNCHANGED_RUNS):
-		flags |= _LEDGER_FLAG_COMPACT
-	if messages.peer_supports(peer_id, GSNetMessageRegistry.FEATURE_INPUT_LEAD):
-		flags |= _LEDGER_FLAG_LEADS
-	var values := PackedFloat64Array([  # perf-lint: allow alloc only for a peer the core does not hold
-		int(_acks.get(peer_id, 0)), 1.0 if bool(_ack_wired.get(peer_id, false)) else 0.0, flags,
-	])
-	values.append_array(record.ledger_counters())
-	loads.append(peer_id)
-	loads.append(values)
-	loads.append(acked_ring(peer_id))
-	loads.append(record.accumulators if fresh else null)
-	loads.append(record.starved_ticks if fresh else null)
-	record._native = core
-	record._ledger = core
-	record._ledger_at = version
-
-
-## Sends [code]finish_ledger[/code]'s payloads and adds up what the script still reports.
-# native-twin: GSSimNetFrame.ledger_apply
-func _ledger_apply(result: Array, context: Dictionary) -> void:  # perf-lint: allow untyped_array the core's mixed result, once a snapshot tick
-	_net_frame.ledger_apply(self, result, context, GSNetBudget, GSNetCostProbe, GSNetMessage.Delivery.UNRELIABLE)
 
 
 ## Said once a run: an entity no part can hold.
