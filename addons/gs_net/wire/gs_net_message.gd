@@ -40,38 +40,8 @@ var tick: int = 0
 
 
 ## Stable identifier, namespaced. Yours should not start with [code]net.[/code].
-func _type_name() -> StringName:
-	return &""
-
-
-## Cheap validation after decoding, before the handler sees it. The place to reject a message whose
-## fields are individually well-formed but collectively impossible — a negative count, a slot index
-## past the maximum, a string that must be one of four values.
-func _validate() -> GSResult:
-	return GSResult.success(true)
-
-
-func type_name() -> StringName:
-	return _type_name()
-
-
-func write(writer: GSNetWriter) -> void:
-	_write(writer)
-
-
-func read(reader: GSNetReader) -> void:
-	_read(reader)
-
-
-func validate() -> GSResult:
-	return _validate()
-
-
-## Encodes to bytes on its own, without a batch. For tests and one-off sends.
-func to_bytes() -> PackedByteArray:
-	var writer := GSNetWriter.new()
-	_write(writer)
-	return writer.to_bytes()
+const _message_result := GSResult
+const _message_writer := GSNetWriter
 
 
 func _to_string() -> String:
