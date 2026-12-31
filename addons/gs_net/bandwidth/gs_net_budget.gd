@@ -94,7 +94,7 @@ func describe_peer(peer_id: int) -> Dictionary:
 	if not _peers.has(peer_id):
 		return {}
 
-	_tables.roll(self, peer_id)
+	GSNetConfig._tables.roll(self, peer_id)
 	var budget: PeerBudget = for_peer(peer_id)
 
 	return {
