@@ -1,5 +1,5 @@
 class_name GSNetSnapshot
-extends RefCounted
+extends GSSimNetSnapshot
 
 ## One tick's worth of world state. Used in three places, which is why it is a value object rather than
 ## a message: the server keeps recent ones as delta baselines, the client buffers them for
@@ -29,107 +29,6 @@ var baseline_tick: int = 0
 func _init(p_tick: int = 0) -> void:
 	tick = p_tick
 	received_at_ms = Time.get_ticks_msec()
-
-
-func is_full_state() -> bool:
-	return baseline_tick == 0
-
-
-func has(net_id: int) -> bool:
-	return entities.has(net_id)
-
-
-func values_for(net_id: int) -> Dictionary:
-	return entities.get(net_id, {})
-
-
-func set_values(net_id: int, values: Dictionary) -> void:
-	entities[net_id] = values
-
-
-func entity_count() -> int:
-	return entities.size()
-
-
-## The ids in this snapshot, ascending. Sorted, not in insertion order.
-func net_ids() -> PackedInt64Array:
-	var out := PackedInt64Array()
-	for net_id in entities:
-		out.append(net_id)
-	out.sort()
-	return out
-
-
-## Properties in [param newer] that differ from this snapshot. The server's delta step.
-func delta_to(newer: GSNetSnapshot) -> Dictionary:
-	var out := {}
-
-	for net_id in newer.entities:
-		var new_values: Dictionary = newer.entities[net_id]
-
-		if not entities.has(net_id):
-			# Not in the baseline: the receiver has nothing to apply a delta to, so
-			# everything must go.
-			out[net_id] = new_values.duplicate()
-			continue
-
-		var old_values: Dictionary = entities[net_id]
-		var changed := {}
-
-		for property in new_values:
-			if not old_values.has(property) \
-				or not _same(old_values[property], new_values[property]):
-				changed[property] = new_values[property]
-
-		if not changed.is_empty():
-			out[net_id] = changed
-
-	return out
-
-
-## Applies a delta on top of this snapshot, producing a new one.
-func apply_delta(delta: Dictionary, new_tick: int) -> GSNetSnapshot:
-	var result := GSNetSnapshot.new(new_tick)
-	result.baseline_tick = tick
-
-	# Carry every entity forward first: an entity absent from the delta is unchanged,
-	# not gone. Removal is explicit, through `despawned`.
-	for net_id in entities:
-		result.entities[net_id] = (entities[net_id] as Dictionary).duplicate()
-
-	for net_id in delta:
-		if not result.entities.has(net_id):
-			result.entities[net_id] = {}
-
-		var target: Dictionary = result.entities[net_id]
-		for property in (delta[net_id] as Dictionary):
-			target[property] = (delta[net_id] as Dictionary)[property]
-
-	return result
-
-
-static func _same(a: Variant, b: Variant) -> bool:
-	if typeof(a) != typeof(b):
-		return false
-	return a == b
-
-
-## A copy that shares nothing with the original. Snapshots kept as baselines outlive the objects they
-## were built from, so a shallow copy would let a later tick mutate a baseline the server is still
-## deltaing against.
-func duplicate_deep() -> GSNetSnapshot:
-	var copy := GSNetSnapshot.new(tick)
-	copy.received_at_ms = received_at_ms
-	copy.baseline_tick = baseline_tick
-	copy.despawned = despawned.duplicate()
-
-	for net_id in entities:
-		copy.entities[net_id] = (entities[net_id] as Dictionary).duplicate()
-
-	for entry in spawned:
-		copy.spawned.append(entry.duplicate())
-
-	return copy
 
 
 func describe() -> Dictionary:

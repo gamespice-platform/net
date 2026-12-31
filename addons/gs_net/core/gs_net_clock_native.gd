@@ -8,16 +8,6 @@ const NATIVE_CLASS := &"GSSimNetClock"
 var _native: RefCounted = null
 var _net_log: Script = GSLog
 
-## Whether GameSpice Sim runs this clock.
-func is_native() -> bool:
-	return _native != null
-
-
-## How many stalls are remembered for the round trips measured across them.
-func stall_count() -> int:
-	return _native.call(&"stall_count")
-
-
 func _make_native() -> void:
 	_native = ClassDB.instantiate(NATIVE_CLASS)
 	if _native == null:

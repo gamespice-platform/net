@@ -38,19 +38,6 @@ var _now: float = 0.0
 var _queue: Array = []
 
 
-func set_cvar(cvar_name: String, value: String) -> bool:
-	if not value.is_valid_float():
-		return false
-	match cvar_name:
-		CVAR_BASELINE:
-			requested = value.to_float()
-		CVAR_ALLOW:
-			allowed = value.to_float() != 0.0
-		_:
-			return false
-	return true
-
-
 ## Registers `cl_latency_baseline` through [param add] (`(name, default, description, flags) -> cvar`).
 func bind_client_cvar(add: Callable, flags: int = 0) -> Object:
 	return _bind(add, CVAR_BASELINE, "0", "Artificial latency added to this client's traffic, seconds (for testing).", flags)
@@ -91,17 +78,3 @@ func _bind(add: Callable, cvar_name: String, default: String, text: String, flag
 		if held != default:
 			var _applied := set_cvar(cvar_name, held)
 	return obj
-
-
-func _on_replicated(cvar_name: String, value: String) -> void:
-	var _applied := set_cvar(cvar_name, value)
-
-
-func _refresh() -> void:
-	var now_effective := requested if allowed else 0.0
-	if now_effective == _effective:
-		return
-	_effective = now_effective
-	if _effective == 0.0:
-		_flush()
-	changed.emit(_effective)
