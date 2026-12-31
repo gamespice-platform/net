@@ -7,6 +7,7 @@ extends Resource
 ## players each hearing about 100 entities is 10,000 updates a tick.
 
 const CHANNEL := "net.interest"
+var _interest_log: Script = GSLog
 ## The default for a lookup that only reads (or replaces) a missing per-peer dictionary: shared and read-only.
 const _EMPTY := {}
 
@@ -449,34 +450,7 @@ func note_cap(peer_id: int, count: int, limit: int, context: Dictionary) -> void
 
 
 func _note_cap(peer_id: int, count: int, limit: int, context: Dictionary) -> void:
-	if peer_id == 0 or limit <= 0:
-		return
-
-	# Per peer per tick: the state is made once per peer, not as a get() default on every call.
-	var state: Dictionary = _cap_state.get(peer_id, _EMPTY)
-	if state.is_empty():
-		state = {"capped": false, "warned": false}
-		_cap_state[peer_id] = state
-	var tick := int(context.get("tick", 0))
-
-	if not state["capped"] and count > limit:
-		state["capped"] = true
-		state["since_tick"] = tick
-		var fields := {
-			"peer": peer_id, "relevant": count, "cap": limit,
-			"dropped": count - limit, "strategy": strategy_name,
-		}
-		if state["warned"]:
-			GSLog.debug(CHANNEL, "the entity cap is cutting a peer's view again", fields)
-		else:
-			state["warned"] = true
-			GSLog.warn(CHANNEL, "the entity cap is cutting entities a peer should see", fields)
-	elif state["capped"] and count * 10 <= limit * 9:
-		state["capped"] = false
-		GSLog.debug(CHANNEL, "a peer's view fits under the entity cap again", {
-			"peer": peer_id, "relevant": count, "cap": limit,
-			"ticks": tick - int(state.get("since_tick", tick)),
-		})
+	GSSimNetTables.note_cap(self, peer_id, count, limit, context)
 
 
 static func _find(all: Array[GSNetIdentity], net_id: int) -> GSNetIdentity:

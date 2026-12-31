@@ -227,16 +227,15 @@ func scores_for(observer: GSNetIdentity, entities: Array, context: Dictionary) -
 	return out
 
 
-## Only this class itself with plain squared distances and no always-on tags: the cases the native core ports line for line. With
-## [member visibility] on, only a core that has [code]visibility_supported[/code] ([member native_core], else the class gs-net would make); an
-## older binary leaves interest to GDScript rather than ignoring the walls.
+## The stock strategy runs in the native core, including tagged and linear distance queries.
 func native_interest_ok() -> bool:
-	return _exact() and use_squared and always_tags.is_empty()
+	return _exact() and (native_core is GSSimNetCore or (use_squared and always_tags.is_empty()))
 
 
 func native_config(config: GSNetConfig) -> Dictionary:
 	return {
 		"on": true, "radius": radius, "radius_by_tag": radius_by_tag,
+		"always_tags": always_tags, "squared": use_squared,
 		"interval": evaluation_interval_sec, "far_every": far_every, "far_distance": far_distance,
 		"far_by_tag": far_distance_by_tag, "far_coherent": far_coherent, "far_tiers": far_tiers,
 		"aim_cone_deg": aim_cone_deg,

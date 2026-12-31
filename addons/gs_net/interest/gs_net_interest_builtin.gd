@@ -12,6 +12,20 @@ func _init() -> void:
 	evaluation_interval_sec = 0.0
 
 
+func native_interest_ok() -> bool:
+	return is_thread_safe() and native_core is GSSimNetCore
+
+
+func native_config(config: GSNetConfig) -> Dictionary:
+	return {
+		"on": true, "all": true, "distance_falloff": distance_falloff,
+		"interval": evaluation_interval_sec, "far_every": far_every, "far_distance": far_distance,
+		"far_by_tag": far_distance_by_tag, "far_coherent": far_coherent, "far_tiers": far_tiers,
+		"aim_cone_deg": aim_cone_deg, "ticks_per_snapshot": config.ticks_per_snapshot(),
+		"cap": config.entity_cap(), "send_budget": config.peer_send_budget, "invalidation": invalidation_serial,
+	}
+
+
 func _is_relevant(
 	_observer: GSNetIdentity,
 	_entity: GSNetIdentity,
