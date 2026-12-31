@@ -36,12 +36,6 @@ func _sanitise() -> void:
 	pass
 
 
-## Whether two inputs are identical, for redundancy suppression. Override when your input has fields
-## worth comparing.
-func _equals(_other: GSNetInput) -> bool:
-	return false
-
-
 ## Clears what this input would make happen, keeps where it looks: given to a silent player.
 ## The default calls [code]neutralise()[/code] on each member that has one; override for plain
 ## fields, calling [code]super()[/code] first.
@@ -52,12 +46,6 @@ func _neutralise() -> void:
 ## A copy of this input with [method _neutralise] applied, for [param p_tick].
 func neutralised(p_tick: int) -> GSNetInput:
 	return neutral_copy(p_tick) as GSNetInput
-
-
-func equals(other: GSNetInput) -> bool:
-	if other == null:
-		return false
-	return _equals(other)
 
 
 func _to_string() -> String:
