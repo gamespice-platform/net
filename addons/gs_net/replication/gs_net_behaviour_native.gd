@@ -27,6 +27,7 @@ func _native_spec() -> Array:
 const _NATIVE_READ_HOOKS: Array[StringName] = [&"_net_read_property", &"_native_values", &"estimated_bits"]
 ## The chain's statics (the direct-reads cache, the encode shortcuts switch), held outside it; see there.
 const _Statics := preload("gs_net_behaviour_statics.gd")
+var _net_statics: Script = _Statics
 
 
 ## Whether the native core may read this behaviour's values without [method GSNetBehaviour._native_values]: only when every script down to [GSNetBehaviour] is GDScript and none overrides a read

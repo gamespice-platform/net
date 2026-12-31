@@ -36,13 +36,7 @@ static func create(behaviour: Node) -> Object:
 ## One declaration in [method GSNetVar.write]'s terms: the row GameSpice Net's own native core
 ## reads too ([method GSNetBehaviour._native_spec]), [param slot] its property's slot there.
 static func spec_row(declaration: GSNetVar, slot: int) -> PackedFloat64Array:
-	return PackedFloat64Array([
-		declaration.type, declaration.audience, declaration.max_rate, declaration.epsilon,
-		1.0 if declaration.on_spawn_only else 0.0, declaration.bit_width,
-		declaration.min_value, declaration.max_value, declaration._extent(),
-		declaration._position_bits(), declaration._max_speed(), declaration._velocity_bits(),
-		declaration._rotation_bits(), slot, declaration.length,
-	])
+	return declaration.spec(slot)
 
 
 ## What a failed [code]read_state[/code] ([param code], negative) means for [param net_vars].
