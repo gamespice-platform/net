@@ -1,4 +1,4 @@
-extends RefCounted
+extends GSSimNetClockHost
 
 ## The constants and state of [GSNetClock], kept in a base so the file with the logic stays
 ## readable. Nothing here is used on its own.

@@ -55,40 +55,6 @@ static func adopt_tick_rate(rate: int) -> void:
 	})
 
 
-## Seconds in one tick.
-func tick_duration() -> float:
-	return 1.0 / float(tick_rate)
-
-
-## The share of its nominal rate the server is followed at: below 1.0 while it holds fewer ticks
-## a second than [member tick_rate] (an overloaded server), 1.0 otherwise.
-func server_pace() -> float:
-	return _pace
-
-
-## Advances by a frame's worth of time and returns how many ticks to simulate. Loop over the return
-## value: 0 on a short frame, more than 1 after a long one.
-# native-twin: GSSimNetClockFrame.advance
-func advance(delta: float, max_ticks: int = 8) -> int:
-	return _frame.advance(self, delta, max_ticks, _servers_in_process > 0)
-
-
-## The engine's frame counter, wall clock (microseconds), physics steps run (counting the current one), physics rate and step cap, at a frame's first physics step.
-##
-## Wall time no step covers, beyond a small margin, is time the engine DROPPED; local time and both timelines move on by it. A frame that drops runs exactly its cap, so the gap less a whole cap is dropped for certain, before the frame's commands are stamped.
-# native-twin: GSSimNetClockFrame.engine
-func note_engine_frame(frame: int, wall_usec: int, physics_frames: int, physics_rate: int,
-		max_steps: int = 8) -> void:
-	_frame.engine(self, maxi(0, frame), wall_usec, physics_frames, physics_rate, max_steps)
-
-
-## The same, at any moment outside a physics step. [method sync_from_server] calls it before it reads a snapshot, so a stall seen first in the receive phase is credited once, not again at the next step.
-# native-twin: GSSimNetClockFrame.engine
-func note_engine_time(wall_usec: int, physics_frames: int, physics_rate: int,
-		max_steps: int = 8) -> void:
-	_frame.engine(self, -1, wall_usec, physics_frames, physics_rate, max_steps)
-
-
 ## Seconds of wall time the engine dropped that [method note_engine_frame] and [method
 ## note_engine_time] credited, and how many times they found any.
 func lost_seconds() -> float:
@@ -103,52 +69,6 @@ func lost_count() -> int:
 ## and jumped, while the reports steered it.
 func floor_count() -> int:
 	return _floor_count
-
-
-## Interpolation factor between the previous tick and the current one, 0..1.
-##
-## Not what a renderer wants: it only changes inside [method advance], so it is constant across frames drawn within one physics step. Use [method render_alpha] or the engine's physics fraction.
-func alpha() -> float:
-	return clampf(_accumulator * _pace / tick_duration(), 0.0, 1.0)
-
-
-## What to add to [method received_tick] for anything DRAWN on the receive timeline, in ticks: the re-anchoring it has not followed yet, taken up at [constant RECEIVE_RECOVERY].
-##
-## The timeline moves in whole ticks; drawn as it is, remote entities would jump a tick. Only what is drawn follows gently.
-# native-twin: GSSimNetClockFrame.receive_slip
-func receive_slip(physics_fraction: float = -1.0, physics_delta: float = -1.0) -> float:
-	return _frame.receive_slip(self, physics_fraction, physics_delta)
-
-
-## How far through the newest tick's step a frame drawn NOW is, in ticks: the engine's physics fraction ([param physics_fraction] of a [param physics_delta]-second frame, both read when negative) plus what is left of the last slip. Usually 0..1; -1 to 2 while a slip is taken up.
-##
-## A slip is a physics frame that ran no tick, or two (drift stretches ticks). Drawn at the engine's fraction alone the eye would step back or double; a slip moves this by the tick gained or lost and [constant SLIP_RECOVERY] takes it back. Not a fraction of the clock's accumulator: that extrapolates through landings and walls.
-# native-twin: GSSimNetClockFrame.render_alpha
-func render_alpha(physics_fraction: float = -1.0, physics_delta: float = -1.0) -> float:
-	return _frame.render_alpha(self, physics_fraction, physics_delta)
-
-
-## Feeds a sample from the server: the tick it reported and the round trip.
-##
-## The estimate is [code]server_tick + half the round trip[/code]: the tick is one-way-latency old on arrival.
-# native-twin: GSSimNetClockFrame.sync
-func sync_from_server(server_tick: int, rtt_ms: float) -> void:
-	_frame.sync(self, server_tick, rtt_ms, GSLog.enabled(GSLog.Level.TRACE, CHANNEL), _servers_in_process > 0)
-
-
-## What the server said about this client's commands: the one for [param input_tick] was the latest to arrive in the last period, [param arrival_lead] ticks before the server needed it (0 just in time, below 0 late). Called by [method GSNetManager.receive_snapshot].
-##
-## Measured against the time the command was sent, less what it arrived with, plus [member lead_slack_ticks]: that already counts every correction since, so a report a round trip old never corrects twice. The downlink is not in it.
-# native-twin: GSSimNetClockFrame.lead
-func note_input_lead(input_tick: int, arrival_lead: int) -> void:
-	_frame.lead(self, input_tick, arrival_lead)
-
-
-## Ticks the input timeline is behind (+) or ahead (-) of where it is being steered: the
-## reported lead once there is one ([method is_lead_reported]), the round trip's before. What
-## a suite asks to see the clock settle.
-func lead_error() -> float:
-	return _lead_error_native()
 
 
 ## Whether the input timeline is steered by the server's reports ([method note_input_lead])
@@ -170,10 +90,6 @@ func lead_reports() -> int:
 
 func late_lead_reports() -> int:
 	return _lead_late_reports
-
-
-func reset(start_tick: int = 0) -> void:
-	_frame.take_row(self, _native.call(&"reset", start_tick))
 
 
 func describe() -> Dictionary:
