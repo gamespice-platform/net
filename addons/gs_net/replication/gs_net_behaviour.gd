@@ -37,31 +37,7 @@ func replicate_custom(
 	return replicate(property, GSNetVar.Type.CUSTOM).codec(writer_fn, reader_fn)
 
 
-## Called by the manager before [method _register_net_vars].
-func _bind(config: GSNetConfig) -> void:
-	_config = config
-
-	if _registered:
-		return
-
-	net_vars.clear()
-	_register_net_vars()
-
-	for declaration in net_vars:
-		declaration.bind_config(config)
-
-	_registered = true
-	_sim_codec = GSNetSimCodec.create(self)
-	_Statics.layout_version += 1
-
-	# A behaviour that declares nothing is legal — it may exist only for
-	# _net_simulate — but it is also what a forgotten _register_net_vars looks like.
-	if net_vars.is_empty():
-		GSLog.debug(
-			CHANNEL,
-			"behaviour declares no replicated properties",
-			{"node": name}
-		)
+const _net_writer := GSNetWriter
 
 
 var _estimate_owner: int = -1
