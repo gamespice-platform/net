@@ -2,11 +2,13 @@
 
 Multiplayer netcode for Godot 4. It keeps clocks in step, packs data tightly, copies game state from the server to clients, smooths what remote players do, predicts your own movement, checks hits fairly despite lag, and sends each player only what they need. It needs only [GameSpice Core](https://github.com/gamespice-platform/core), so you can use it with [GameSpice Server](https://github.com/gamespice-platform/server), Godot's own multiplayer, or your own transport. Part of TMC's open source [**GameSpice**](https://gamespice.net) collection (MIT licence).
 
+Requires Godot 4.7+.
+
 > gs-net is a [GameSpice](https://gamespice.net) addon, MIT licensed and built with Claude Code. `examples/netcode_demo.tscn` runs its checks headless. The netcode of every game in [Zee's Games](https://zeesgames.com) is this addon, and those games run on live servers.
 
 ## Install / Getting started
 
-Copy `addons/gs_core/` and `addons/gs_net/` into your project and enable both under **Project > Project Settings > Plugins**. Needs Godot 4.7 or newer.
+Copy `addons/gs_core/` and `addons/gs_net/` into your project and enable both under **Project > Project Settings > Plugins**. Needs Godot 4.7+.
 
 ```bash
 git clone https://github.com/gamespice-platform/net
