@@ -3,26 +3,6 @@ extends "gs_net_manager_ledger.gd"
 
 ## Which peers get a snapshot this tick, built by gs-sim's [code]GSSimNetCore[/code].
 
-## Builds and sends a snapshot to every peer, filtered and prioritised per peer.
-## [param phase] and [param period]: only the peers whose id falls on this phase, when
-## snapshots are staggered ([member GSNetConfig.stagger_snapshots]); -1 is every peer.
-# native-twin: GSSimNetFrame.send_snapshots
-func _send_snapshots(
-	tick: int, identities: Array[GSNetIdentity], phase: int = -1, period: int = 1
-) -> void:
-	_net_frame.send_snapshots(self, tick, identities, phase, period, GSNetIdentity.Authority.SHARED)
-
-
-## Every due peer sent the entities its interest strategy ranked, for a strategy a game replaced. Returns how many.
-# native-twin: GSSimNetGlue.send_ranked
-func _send_ranked(
-	core: Object, identities: Array[GSNetIdentity], phase: int, period: int, context: Variant
-) -> int:
-	return _glue.send_ranked(self, core, identities, phase, period, context, GSNetInput.Buffer.LEAD_NONE,
-		GSNetMessageRegistry.FEATURE_INPUT_LEAD, GSNetMessageRegistry.FEATURE_UNCHANGED_RUNS,
-		GSNetCostProbe, GSNetCostProbe.OUT, GSNetMessage.Delivery.UNRELIABLE)
-
-
 ## The snapshot core, made for the first snapshot unless a game installed its own.
 # native-twin: GSSimNetGlue.core_for_snapshot
 func _core_for_snapshot() -> Object:

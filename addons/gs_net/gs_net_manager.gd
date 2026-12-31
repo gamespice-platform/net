@@ -193,10 +193,6 @@ func stop() -> void:
 	GSLog.info(CHANNEL, "stopped")
 
 
-func is_running() -> bool:
-	return _running
-
-
 ## Registers a connected peer. Server side.
 func add_peer(peer_id: int) -> void:
 	if _peers.has(peer_id):
@@ -268,42 +264,6 @@ func local_inputs() -> GSNetInput.Buffer:
 	return _local_inputs
 
 
-## Advances by a frame's worth of time, running as many ticks as are due.
-# native-twin: GSSimNetFrame.step
-func step(delta: float) -> void:
-	_net_frame.step(self, delta)
-
-
-## Server side, read during a tick's simulate: whether this [method server_tick] ends by recording history and sending a snapshot (always
-## true when snapshots are staggered). A behaviour whose networked values only matter when sent can skip writing them on ticks this is
-## false: GameSpice Net reads them only when it records and sends.
-func snapshot_due() -> bool:
-	var period := config.ticks_per_snapshot()
-	if config.stagger_snapshots and period > 1:
-		return true
-	return _ticks_since_snapshot + 1 >= period
-
-
-## One authoritative tick: consume input, simulate, record history, maybe send.
-# native-twin: GSSimNetFrame.server_tick
-func server_tick(tick: int) -> void:
-	_net_frame.server_tick(self, tick, GSFrameCost)
-
-
-## One client tick: sample input, predict, interpolate.
-# native-twin: GSSimNetFrame.predict_tick
-func client_tick(tick: int) -> void:
-	_net_frame.predict_tick(self, tick, null)
-
-
-## One predicted tick for a host that records its own command and simulates it: the snapshots read since the last tick are reconciled first ([method flush_reconcile]), then every predicted entity is handed [param input] and simulated for [param tick].
-## Through the predictor, not around it: otherwise [member GSNetConfig.skip_matching_replays] has nothing to match and [method perf_counters] reports no predict time. (API 10.)
-## [param input] is only rounded to what the server decodes ([method GSNetInput.round_trip]), never neutralised: the prediction hold predicts on a copy, so the input may be sent before or after this call and the server, the buffered history and every replay run the same command.
-# native-twin: GSSimNetFrame.predict_tick
-func predict_tick(tick: int, input: GSNetInput = null) -> void:
-	_net_frame.predict_tick(self, tick, input)
-
-
 ## Running totals of what a client spends on the network side of a frame, in wall-clock microseconds, for a readout or a benchmark to difference between two reads.
 ##
 ## [code]snapshot_usec[/code], [code]reconcile_usec[/code], [code]replayed_ticks[/code] (grows with latency), [code]predict_usec[/code], [code]client_ticks[/code].
@@ -343,30 +303,6 @@ func perf_counters() -> Dictionary:
 		&"snap_join_usec": _snapshot_join_usec_total,
 		&"snap_apply_usec": _snapshot_apply_usec_total,
 	}
-
-
-## Applies interpolation. Call from [method Node._process], not the tick loop.
-##
-## [param alpha] is how far this frame sits into the current tick; left negative it is [method GSNetClock.render_alpha], which needs the engine's physics rate equal to the tick rate. Interpolating on the tick would quantise remote motion to the tick rate. A suite that steps by hand passes 0.0.
-# native-twin: GSSimNetFrame.interpolate
-func interpolate_frame(alpha: float = -1.0) -> void:
-	_net_frame.interpolate(self, alpha)
-
-
-## Reconciles every predicted entity against the newest snapshot read for it since the last flush. Needed only with [member GSNetConfig.reconcile_once_per_frame]; [method client_tick] and [method interpolate_frame] call it.
-# native-twin: GSSimNetFrame.flush
-func flush_reconcile() -> void:
-	_net_frame.flush(self, REPLAY_FREE_USEC, REPLAY_HOLD_MAX_USEC)
-
-
-func _forget_entity(net_id: int) -> void:
-	_pending_reconcile.erase(net_id)
-	if interpolator != null:
-		interpolator.forget(net_id)
-	if predictor != null:
-		predictor.forget(net_id)
-	if history != null:
-		history.forget(net_id)
 
 
 func describe() -> Dictionary:

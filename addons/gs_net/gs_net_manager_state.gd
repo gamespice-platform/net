@@ -5,7 +5,6 @@ extends GSSimNetManagerNode
 ## their own. Nothing here is used on its own.
 
 static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class_exists(&"GSSimNetGlue") else null
-static var _net_frame := GSSimNetFrame.new()
 var _frame_cost: Script = GSFrameCost
 static var _tables: Object = ClassDB.instantiate(&"GSSimNetTables") if ClassDB.class_exists(&"GSSimNetTables") else null
 var _packet_log: Script = GSLog

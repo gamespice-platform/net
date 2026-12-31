@@ -25,12 +25,6 @@ func _ledger_drop(peer_id: int) -> void:
 	budget.release_ledger(peer_id)
 
 
-## Every due peer of an open snapshot queued, built and sent. Returns how many.
-# native-twin: GSSimNetGlue.send_ledger
-func _send_ledger(core: Object, phase: int, period: int, context: Dictionary) -> int:  # perf-lint: allow untyped_array the interest strategy's own mixed context
-	return _glue.send_ledger(self, core, phase, period, context, GSNetInput.Buffer.LEAD_NONE)
-
-
 ## Said once a run: an entity no part can hold.
 func _warn_oversize(net_id: int, bytes: int) -> void:
 	_warned_oversize = true
