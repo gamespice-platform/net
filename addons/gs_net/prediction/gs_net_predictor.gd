@@ -1,5 +1,5 @@
 class_name GSNetPredictor
-extends RefCounted
+extends GSSimNetPredictorHost
 
 ## Client-side prediction and server reconciliation. [b]Why prediction.[/b] Without it, pressing
 ## forward does nothing until the input reaches the server and the resulting state comes back — a full
@@ -8,7 +8,8 @@ extends RefCounted
 ## The remembered ticks, the comparison with the server, the rewind, the replay, the corrections being eased and the counters are
 ## gs-sim's [code]GSSimPredictor[/code]; it calls the behaviours' script hooks. docs/native.md.
 
-static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class_exists(&"GSSimNetGlue") else null
+var _predict_result: Script = GSResult
+var _predict_log: Script = GSLog
 
 const CHANNEL := "net.predict"
 const _Statics := preload("../replication/gs_net_behaviour_statics.gd")
@@ -43,114 +44,6 @@ var _worst_error: float:
 
 func _init(p_config: GSNetConfig) -> void:
 	config = p_config
-
-
-## Simulates one tick for every predicted entity. Called on the client each tick, after the input for
-## that tick has been recorded.
-func predict(
-	identities: Array[GSNetIdentity],
-	tick: int,
-	delta: float,
-	input: GSNetInput = null
-) -> void:
-	if config.enable_prediction:
-		_native.predict_all(self, config, identities, _Statics.layout_version, tick, delta, input)
-
-
-## Keeps what [param tick] produced for [param identity], when replays may be skipped.
-func _remember(identity: GSNetIdentity, tick: int) -> void:
-	_native.remember_now(self, config, identity, _Statics.layout_version, tick)
-
-
-## Accepts an authoritative state and replays everything since. [param authoritative_values] is what
-## the server said for [param server_tick]. The replay only converges if [method _net_simulate] is
-## deterministic given input and start state; otherwise the client disagrees with the server every tick.
-func reconcile(
-	identity: GSNetIdentity,
-	server_tick: int,
-	authoritative_values: Dictionary,
-	input_buffer: GSNetInput.Buffer,
-	current_tick: int,
-	tick_delta: float
-) -> GSResult:
-	if not identity.predicted:
-		return GSResult.success(0)
-	if input_buffer != _buffer or input_buffer.mirror != _native:
-		_mirror(input_buffer)
-	var out: int = _native.reconcile_now(
-		self, config, identity, _Statics.layout_version, server_tick, authoritative_values, current_tick, tick_delta, fixed_now_ms
-	)
-	if out < 0:
-		return GSResult.success(0)
-	if out > _TICKS:
-		_report(identity.net_id, out)
-	return GSResult.success(out & _TICKS)
-
-
-func _report(net_id: int, out: int) -> void:
-	if out & _GAP:
-		GSLog.debug(CHANNEL, "replay gap; input history is too short for this latency", {
-			"tick": _native.gap_tick(), "history": config.input_history_ticks,
-		})
-	if out & _SNAPPED:
-		GSLog.debug(CHANNEL, "correction snapped", {"net_id": net_id, "error": "%.2f m" % float(_native.last_error())})
-
-
-## Makes [param buffer] the one the library mirrors: it gets what the buffer holds now, and every write from here on.
-# native-twin: GSSimNetGlue.mirror_inputs
-func _mirror(buffer: GSNetInput.Buffer) -> void:
-	_glue.mirror_inputs(self, buffer)
-
-
-## Describes [param identity]'s behaviours to the library: once, and again when [member _Statics.layout_version] moved.
-func _bind(identity: GSNetIdentity) -> bool:
-	return _native.bind_entity(self, identity)
-
-
-## The visual offset for an entity, decaying toward zero. A renderer adds this to the entity's
-## position.
-func visual_offset(net_id: int) -> Vector3:
-	return _native.visual_offset(net_id, fixed_now_ms)
-
-
-func has_pending_correction(net_id: int) -> bool:
-	return _native.has_correction(net_id)
-
-
-func clear() -> void:
-	_native.clear()
-
-
-func forget(net_id: int) -> void:
-	_native.forget(net_id)
-
-
-## Reconciliations skipped because the prediction already matched the server.
-func skipped() -> int:
-	return _native.skipped()
-
-
-## Fraction of replays that needed a visible correction. The number that says whether prediction is
-## working.
-func correction_rate() -> float:
-	var replays: int = _native.replays()
-	return float(_native.corrections()) / float(replays) if replays > 0 else 0.0
-
-
-## Reconciliations that replayed, corrections applied and snaps since the start.
-# native-twin: GSSimPredictor.replays
-func replays() -> int:
-	return _native.replays()
-
-
-# native-twin: GSSimPredictor.corrections
-func corrections() -> int:
-	return _native.corrections()
-
-
-# native-twin: GSSimPredictor.snaps
-func snaps() -> int:
-	return _native.snaps()
 
 
 ## The counters, for a debug overlay or a log.
