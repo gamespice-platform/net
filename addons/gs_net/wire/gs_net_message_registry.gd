@@ -8,6 +8,8 @@ extends RefCounted
 static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class_exists(&"GSSimNetGlue") else null
 static var _packets: Object = ClassDB.instantiate(&"GSSimNetPackets") if ClassDB.class_exists(&"GSSimNetPackets") else null
 
+var _reader_type: Script = GSNetReader
+
 const CHANNEL := "net.msg"
 
 ## Wire ids are 32 bits: the first four bytes of the type name's SHA-256.

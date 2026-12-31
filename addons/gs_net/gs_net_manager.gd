@@ -353,18 +353,6 @@ func interpolate_frame(alpha: float = -1.0) -> void:
 	_net_frame.interpolate(self, alpha)
 
 
-## Applies a snapshot payload. Client side.
-# native-twin: GSSimNetPackets.receive_snapshot
-func receive_snapshot(payload: PackedByteArray) -> GSResult:
-	return _packets.receive_snapshot(self, payload, GSResult)
-
-
-# native-twin: GSSimNetPackets.apply_snapshot
-func _apply_snapshot(payload: PackedByteArray) -> GSResult:
-	return _packets.apply_snapshot(self, payload.size(), GSNetReader.new(payload), GSResult, GSNetCostProbe,
-		GSNetRegistry.ID_BITS)
-
-
 ## Reconciles every predicted entity against the newest snapshot read for it since the last flush. Needed only with [member GSNetConfig.reconcile_once_per_frame]; [method client_tick] and [method interpolate_frame] call it.
 # native-twin: GSSimNetFrame.flush
 func flush_reconcile() -> void:
@@ -379,25 +367,6 @@ func _forget_entity(net_id: int) -> void:
 		predictor.forget(net_id)
 	if history != null:
 		history.forget(net_id)
-
-
-## Sends a message to a peer, or to everyone when [param peer_id] is 0.
-# native-twin: GSSimNetPackets.send
-func send(message: GSNetMessage, peer_id: int = 0) -> GSResult:
-	return _packets.send(self, message, peer_id, GSNetWriter.new(), GSResult, GSNetCostProbe)
-
-
-## Decodes and dispatches an incoming message payload.
-##
-## Rate-limited per peer on the server: every client message costs work.
-# native-twin: GSSimNetPackets.receive
-func receive(payload: PackedByteArray, from_peer_id: int) -> GSResult:
-	return _packets.receive(self, payload, from_peer_id, GSResult)
-
-
-# native-twin: GSSimNetPackets.receive_now
-func _receive_now(payload: PackedByteArray, from_peer_id: int) -> GSResult:
-	return _packets.receive_now(self, payload.size(), from_peer_id, GSNetReader.new(payload), GSResult, GSNetCostProbe)
 
 
 func describe() -> Dictionary:
