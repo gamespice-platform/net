@@ -1,6 +1,6 @@
 @tool
 class_name GSNetVisibility
-extends Resource
+extends GSSimNetVisibility
 
 ## A map's PVS for snapshot interest: could anything in A's cluster see anything in B's (a BSP walk, ~20 plane tests, then one bit of a PVS row).
 ## [b]Conservative:[/b] only drops what no position in either cluster sees; solid, out of [member bounds] or no data answers true; doors count as open.
@@ -36,59 +36,6 @@ func _init() -> void:
 func _bump() -> void:
 	_serials += 1
 	serial = _serials
-
-
-## Whether this holds a usable set. An empty one answers everything visible.
-func is_ready() -> bool:
-	var node_count := nodes.size() / 3
-	return clusters > 0 and row_bytes == (clusters + 7) >> 3 and rows.size() == clusters * row_bytes \
-		and nodes.size() == node_count * 3 and node_count > 0 and head >= 0 and head < node_count \
-		and planes.size() % 4 == 0 and not leaf_cluster.is_empty()
-
-
-## The cluster at [param p], -1 for none (solid, outside [member bounds], no data). The same walk, in
-## doubles, as the native core's.
-func cluster_of(p: Vector3) -> int:
-	if bounds.has_volume():
-		var lo := bounds.position
-		var hi := bounds.end
-		if p.x < lo.x or p.y < lo.y or p.z < lo.z or p.x > hi.x or p.y > hi.y or p.z > hi.z:
-			return -1
-	var node := head
-	var guard := nodes.size() / 3 + 1
-	while node >= 0 and guard > 0:
-		guard -= 1
-		var at := node * 3
-		var pl := nodes[at] * 4
-		var d := planes[pl] * p.x + planes[pl + 1] * p.y + planes[pl + 2] * p.z - planes[pl + 3]
-		node = nodes[at + 1] if d >= 0.0 else nodes[at + 2]
-	if node >= 0:
-		return -1
-	var leaf := -1 - node
-	return leaf_cluster[leaf] if leaf < leaf_cluster.size() else -1
-
-
-## Whether anything at [param from] could see anything at [param to]. Conservative: see the class.
-func visible(from: Vector3, to: Vector3) -> bool:
-	if not is_ready():
-		return true
-	return cluster_sees(cluster_of(from), cluster_of(to))
-
-
-## [method visible] by clusters, for a caller that looks each point up once.
-func cluster_sees(from: int, to: int) -> bool:
-	if from < 0 or to < 0 or from >= clusters or to >= clusters:
-		return true
-	return rows[from * row_bytes + (to >> 3)] & (1 << (to & 7)) != 0
-
-
-## What the native core reads ([code]GSSimNetCore.set_interest[/code]'s [code]vis[/code]). Packed
-## arrays are shared, not copied; the core copies them only when [member serial] changes.
-func native_dict() -> Dictionary:
-	return {
-		"serial": serial, "planes": planes, "nodes": nodes, "head": head, "leaf_cluster": leaf_cluster,
-		"rows": rows, "row_bytes": row_bytes, "clusters": clusters, "bounds": bounds,
-	}
 
 
 func describe() -> Dictionary:
