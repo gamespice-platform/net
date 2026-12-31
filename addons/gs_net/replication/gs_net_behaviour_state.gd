@@ -80,10 +80,6 @@ func _net_removed() -> void:
 ## Whether simulating this behaviour on its owning client would change anything now, asked on a
 ## predicted entity after a reconcile rewound it. False when every behaviour says so (a dead player
 ## simulates nothing) and the rewind is kept without replaying the lead. Default true.
-func _net_predicts() -> bool:
-	return true
-
-
 ## Hands this behaviour the input for [param _tick], before [method _net_simulate]: on the server for
 ## the entities the sending peer owns, on the owning client when predicting and replaying. Default:
 ## ignored. A virtual rather than looked up by name, so the per-tick call is a direct one.
