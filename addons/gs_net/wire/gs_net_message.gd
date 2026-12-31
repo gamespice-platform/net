@@ -1,6 +1,6 @@
 @tool
 class_name GSNetMessage
-extends RefCounted
+extends GSSimNetMessage
 
 ## Base class for anything sent over the wire. Subclass it, declare a type name, and implement [method
 ## _write] / [method _read].
@@ -42,14 +42,6 @@ var tick: int = 0
 ## Stable identifier, namespaced. Yours should not start with [code]net.[/code].
 func _type_name() -> StringName:
 	return &""
-
-
-func _write(_writer: GSNetWriter) -> void:
-	push_error("%s does not implement _write()." % _type_name())
-
-
-func _read(_reader: GSNetReader) -> void:
-	push_error("%s does not implement _read()." % _type_name())
 
 
 ## Cheap validation after decoding, before the handler sees it. The place to reject a message whose
