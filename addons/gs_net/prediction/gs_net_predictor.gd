@@ -104,19 +104,7 @@ func _mirror(buffer: GSNetInput.Buffer) -> void:
 
 ## Describes [param identity]'s behaviours to the library: once, and again when [member _Statics.layout_version] moved.
 func _bind(identity: GSNetIdentity) -> bool:
-	var parts := []  # perf-lint: allow alloc once per predicted entity and layout
-	for behaviour in identity.behaviours:
-		var rows := []  # perf-lint: allow alloc once per predicted entity and layout
-		for declaration in behaviour.net_vars:
-			rows.append([declaration.property, declaration, declaration.client_predicts, _glue.compare_rule(declaration)])  # perf-lint: allow alloc once per predicted entity and layout
-		parts.append([behaviour, behaviour._native_direct_reads(), behaviour._native_direct_writes(), behaviour.listens_state_applied(), rows])  # perf-lint: allow alloc once per predicted entity and layout
-	if _native.bind(identity.net_id, identity, _Statics.layout_version, parts):
-		_refused.erase(identity.net_id)
-		return true
-	if not _refused.has(identity.net_id):
-		_refused[identity.net_id] = true
-		push_error("GSSimPredictor refused entity %d: a behaviour of it is freed or malformed, so its prediction stands still." % identity.net_id)
-	return false
+	return _native.bind_entity(self, identity)
 
 
 ## The visual offset for an entity, decaying toward zero. A renderer adds this to the entity's

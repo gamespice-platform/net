@@ -34,61 +34,7 @@ static func create(config: GSNetConfig) -> GSNetSnapshotBatch:
 
 ## Offers [param identity], just applied by the script, to the batch: held from the next snapshot on if all of it is the batch's to do.
 func hold(interpolator: GSNetInterpolator, identity: GSNetIdentity) -> void:
-	var net_id := identity.net_id
-	if _never.has(net_id) or _native.has(net_id):
-		return
-	var predicted := identity.predicted
-	if predicted:
-		if not interpolator.config.reconcile_once_per_frame:
-			return
-	elif not interpolator.has_track(net_id):
-		return
-
-	var parts: Array = []
-	for behaviour in identity.behaviours:
-		if not behaviour.is_bound():
-			return
-		var codec: Object = behaviour._sim_codec
-		var names: Array = []
-		var flags := PackedByteArray()
-		for i in range(behaviour.net_vars.size()):
-			var declaration := behaviour.net_vars[i]
-			if not codec.is_native(i) or declaration.change_handler.is_valid():
-				_never[net_id] = true
-				return
-			names.append(declaration.property)
-			flags.append(1 if declaration.interpolate else 0)
-		# A predicted one's values are read back too, to put the prediction in place again.
-		if not behaviour.batch_writes or (predicted and not (behaviour._native_direct_reads() and behaviour._native_direct_writes())):
-			_never[net_id] = true
-			return
-		# Hooked only when the script overrides the inherited no-op ([method GSNetBehaviour.listens_state_applied]).
-		var row := [behaviour, codec, names, flags, behaviour.listens_state_applied(), behaviour.state_applied_every_snapshot]
-		if predicted:
-			row.append(behaviour.state_groups)
-			row.append(_rules(behaviour))
-		elif not behaviour.state_groups.is_empty():
-			row.append(behaviour.state_groups)
-		# A library that cannot group leaves the mask at "all changed": the hook does all its work.
-		behaviour._changed_groups = -1
-		parts.append(row)
-
-	var held: bool = _native.register_predicted(net_id, parts) if predicted else _native.register(net_id, parts, null)
-	if not held:
-		_never[net_id] = true
-		return
-	# A new owner may make it predicted, or no longer: the script takes it from there.
-	var changed := _on_owner_changed.bind(net_id)
-	if not identity.owner_changed.is_connected(changed):
-		identity.owner_changed.connect(changed)
-
-
-## Per declaration of [param behaviour], what a rewind asks of it: 1 where the client predicts the value, plus 2 where it is sent at a rate of its own.
-func _rules(behaviour: GSNetBehaviour) -> PackedByteArray:
-	var rules := PackedByteArray()
-	for declaration in behaviour.net_vars:
-		rules.append((1 if declaration.client_predicts else 0) + (2 if declaration.max_rate > 0.0 else 0))
-	return rules
+	_native.offer_entity(self, interpolator, identity)
 
 
 ## The net ids of remote entities the last apply changed a value of, in wire order.
