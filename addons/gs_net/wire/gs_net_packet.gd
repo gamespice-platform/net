@@ -62,7 +62,7 @@ static func encode_batch(
 	writer.write_uint(batch.messages.size(), HEADER_COUNT_BITS)
 
 	for message in batch.messages:
-		var encoded := registry.encode(message, writer)
+		var encoded: GSResult = registry.encode(message, writer)
 		if not encoded.ok:
 			return encoded
 
@@ -97,7 +97,7 @@ static func decode_batch(
 	var first_error: GSError = null
 
 	for i in range(count):
-		var decoded := registry.decode(reader, from_peer_id, is_server)
+		var decoded: GSResult = registry.decode(reader, from_peer_id, is_server)
 
 		if not decoded.ok:
 			# Stop rather than continue. A body is framed with its length, so an

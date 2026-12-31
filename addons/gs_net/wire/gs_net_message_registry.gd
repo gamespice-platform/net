@@ -1,12 +1,13 @@
 class_name GSNetMessageRegistry
-extends RefCounted
+extends GSSimNetMessageRegistry
 
 ## Maps message types to wire ids, and routes decoded messages to handlers. [b]The extension point most
 ## games touch first.[/b] Register your own message classes and they are batched, prioritised,
 ## direction-checked and dispatched exactly like the built-in ones.
 
-static var _glue: Object = ClassDB.instantiate(&"GSSimNetGlue") if ClassDB.class_exists(&"GSSimNetGlue") else null
-static var _packets: Object = ClassDB.instantiate(&"GSSimNetPackets") if ClassDB.class_exists(&"GSSimNetPackets") else null
+var _registry_result: Script = GSResult
+var _registry_writer: Script = GSNetWriter
+var _registry_log: Script = GSLog
 
 var _reader_type: Script = GSNetReader
 
@@ -406,31 +407,6 @@ static func explain(
 	return GSError.make(GSError.CODE_VERSION, message, "; ".join(parts))
 
 
-## Whether a peer's table has arrived.
-func knows_peer(peer_id: int) -> bool:
-	return _peers.has(peer_id)
-
-
-## Whether a peer understands a type, as far as this end knows. True for a peer whose table has not
-## arrived, because until it does the honest answer is "probably" and a sender that stayed quiet would
-## lose the first messages of every join.
-func peer_has(peer_id: int, type_name: StringName) -> bool:
-	if not _peers.has(peer_id):
-		return true
-	return (_peers[peer_id]["names"] as Dictionary).has(String(type_name))
-
-
-## Whether a peer has said it reads a wire [param feature] (a [code]FEATURE_*[/code] bit).
-func peer_supports(peer_id: int, feature: int) -> bool:
-	if not _peers.has(peer_id):
-		return false
-	return (int(_peers[peer_id].get("features", 0)) & feature) == feature
-
-
-func is_refused(peer_id: int) -> bool:
-	return _refused.has(peer_id)
-
-
 func refusal_of(peer_id: int) -> GSError:
 	return _refused.get(peer_id)
 
@@ -442,24 +418,6 @@ func forget_peer(peer_id: int) -> void:
 	_skipped_noted.erase(peer_id)
 
 
-# native-twin: GSSimNetGlue.id_of
-func id_of(type_name: StringName) -> int:
-	return _glue.id_of(self, type_name)
-
-
-func delivery_of(type_name: StringName) -> GSNetMessage.Delivery:
-	if not _by_name.has(type_name):
-		return GSNetMessage.Delivery.RELIABLE
-	return _by_name[type_name]["delivery"]
-
-
-## Writes a message with its id header into [param writer]. Framed as [code]id (32) | body length in
-## bits (varint) | align | body[/code].
-# native-twin: GSSimNetGlue.encode
-func encode(message: GSNetMessage, writer: GSNetWriter) -> GSResult:
-	return _glue.encode(self, message, writer, GSNetWriter, GSResult, GSError.CODE_INVALID)
-
-
 static func _frame(writer: GSNetWriter, id: int, body: GSNetWriter) -> void:
 	writer.write_uint(id, ID_BITS)
 	writer.write_varint(body.bit_length())
@@ -468,47 +426,8 @@ static func _frame(writer: GSNetWriter, id: int, body: GSNetWriter) -> void:
 	writer.write_aligned_bytes(body.to_bytes())
 
 
-## Reads one message from [param reader], validating its direction. Succeeds with [code]null[/code] for
-## a message there is nothing to dispatch for: a schema table, which it adopts; a type this end does
-## not have, which it skips; and a type a refused peer sent.
-# native-twin: GSSimNetPackets.decode
-func decode(
-	reader: GSNetReader,
-	from_peer_id: int,
-	is_server: bool
-) -> GSResult:
-	return _packets.decode(self, reader, from_peer_id, is_server, GSResult)
-
-
-## Remembers and logs a skipped id once a peer, for the first [constant SKIPPED_NOTED_MAX] of them.
-func _note_skipped(peer_id: int, id: int, bits: int) -> void:
-	var noted: Dictionary = _skipped_noted.get_or_add(peer_id, {})
-	if noted.size() < SKIPPED_NOTED_MAX and not noted.has(id):
-		noted[id] = true
-		GSLog.debug(CHANNEL, "skipped a message type this end does not have", {
-			"peer": peer_id, "id": id, "bits": bits,
-		})
-
-
 ## Types said to have no handler, by name.
 var _warned_missing: Dictionary = {}
-
-
-## Dispatches a decoded message to its handler. A type with no handler is not an error — a game may
-## register a schema before the scene that handles it exists — but it is logged once per type so a
-## missing handler does not present as a silently ignored feature.
-# native-twin: GSSimNetPackets.dispatch
-func dispatch(message: GSNetMessage) -> void:
-	_packets.dispatch(self, message)
-
-
-func _warn_missing(name: StringName) -> void:
-	_warned_missing[name] = true
-	GSLog.warn(CHANNEL, "no handler for message type", {"type": String(name)})
-
-
-func count() -> int:
-	return _by_name.size()
 
 
 func describe_lines() -> PackedStringArray:

@@ -1,5 +1,5 @@
 class_name GSNetStats
-extends RefCounted
+extends GSSimNetStats
 
 ## Counters for what the network is actually doing. [b]Netcode fails quietly.[/b] A game with a broken
 ## prediction model, a starving bandwidth budget or a client whose clock never synced still runs — it
@@ -10,8 +10,6 @@ const WINDOW_SEC := 1.0
 
 ## Samples kept for percentile estimates.
 const SAMPLE_CAPACITY := 128
-
-static var _packets: Object = ClassDB.instantiate(&"GSSimNetPackets") if ClassDB.class_exists(&"GSSimNetPackets") else null
 
 var bytes_sent: int = 0
 var bytes_received: int = 0
@@ -71,115 +69,6 @@ func _now_ms() -> int:
 
 func _init() -> void:
 	_window_started_ms = _now_ms()
-
-
-# native-twin: GSSimNetPackets.sent
-func note_sent(bytes: int, message_count: int = 1) -> void:
-	_packets.sent(self, bytes, 1, message_count)
-
-
-## [method note_sent] for a snapshot's packets at once.
-# native-twin: GSSimNetPackets.sent
-func note_sent_many(bytes: int, packets: int, message_count: int) -> void:
-	_packets.sent(self, bytes, packets, message_count)
-
-
-# native-twin: GSSimNetPackets.received
-func note_received(bytes: int, message_count: int = 1) -> void:
-	_packets.received(self, bytes, message_count)
-
-
-func note_decode_failure() -> void:
-	decode_failures += 1
-
-
-func note_direction_violation() -> void:
-	direction_violations += 1
-
-
-func note_rate_limited() -> void:
-	rate_limited += 1
-
-
-func note_rtt(rtt_ms: float) -> void:
-	if rtt_ms <= 0.0:
-		return
-
-	_rtt_samples.append(rtt_ms)
-	if _rtt_samples.size() > SAMPLE_CAPACITY:
-		_rtt_samples.pop_front()
-
-
-## Tracks snapshot ordering and infers loss from tick gaps. Inferred rather than measured: an
-## unreliable channel gives no delivery report, so a gap between consecutive received ticks is the only
-## evidence a packet went missing.
-func note_snapshot(tick: int) -> void:
-	snapshots_received += 1
-
-	if _last_snapshot_tick < 0:
-		_last_snapshot_tick = tick
-		return
-
-	if tick <= _last_snapshot_tick:
-		out_of_order += 1
-
-		# A tick *older* than the newest was already counted as lost when the gap it left was measured, and
-		# it has now turned up — reordered, not dropped. Without this, any path that reorders reports steady
-		# loss on a connection that is losing nothing, which is a diagnosis pointing at the wrong subsystem.
-		if tick < _last_snapshot_tick and snapshots_lost > 0:
-			snapshots_lost -= 1
-
-		return
-
-	# Rounded, so a sender whose period does not divide the tick evenly (a staggered
-	# phase, a tick rate that changed under it) is not read as a fraction of a loss.
-	var gap := tick - _last_snapshot_tick
-	var missing := int(roundf(float(gap) / float(maxi(1, snapshot_interval_ticks)))) - 1
-	if missing > 0:
-		snapshots_lost += missing
-
-	_last_snapshot_tick = tick
-
-
-## Closes the rolling window if it is due, whether or not traffic arrived. [GSNetManager] calls this
-## every physics frame.
-# native-twin: GSSimNetPackets.roll
-func roll() -> void:
-	_packets.roll(self)
-
-
-## Round-trip time at a percentile, in milliseconds. The 95th matters more than the mean.
-func rtt_percentile(percentile: float = 0.5) -> float:
-	if _rtt_samples.is_empty():
-		return 0.0
-
-	var sorted := _rtt_samples.duplicate()
-	sorted.sort()
-
-	var index := clampi(
-		int(float(sorted.size() - 1) * clampf(percentile, 0.0, 1.0)),
-		0,
-		sorted.size() - 1
-	)
-
-	return sorted[index]
-
-
-## Estimated snapshot loss, 0..1. Losses over losses-plus-arrivals, both counted in snapshots.
-func loss_rate() -> float:
-	var expected := snapshots_lost + snapshots_received
-	if expected <= 0:
-		return 0.0
-	return float(snapshots_lost) / float(expected)
-
-
-## Average bytes per packet sent. The number that says whether batching is working. Well below the MTU
-## means many small packets and wasted header overhead; at the MTU means packets are full and something
-## is probably being dropped by the budget.
-func average_packet_bytes() -> float:
-	if packets_sent == 0:
-		return 0.0
-	return float(bytes_sent) / float(packets_sent)
 
 
 func reset() -> void:

@@ -1,11 +1,9 @@
 class_name GSNetLatency
-extends RefCounted
+extends GSSimNetLatencyHost
 
 ## Artificial latency a client adds to its own traffic, both directions, for testing lag: `cl_latency_baseline`
 ## (seconds) unless the server's `sv_allow_client_latency` is 0. The host wires the cvars (no console here):
 ## [method bind_client_cvar], [method bind_server_cvar], [method follow_cvars].
-
-static var _queue_native: Object = ClassDB.instantiate(&"GSSimNetLatency") if ClassDB.class_exists(&"GSSimNetLatency") else null
 
 const CVAR_BASELINE := "cl_latency_baseline"
 const CVAR_ALLOW := "sv_allow_client_latency"
@@ -38,38 +36,6 @@ var allowed: bool = true:
 var _effective: float = 0.0
 var _now: float = 0.0
 var _queue: Array = []
-
-
-## Seconds actually added: [member requested], or 0 when the server forbids it.
-func effective() -> float:
-	return _effective
-
-
-## True while packets should be held. The fast path every packet takes.
-func delaying() -> bool:
-	return _effective > 0.0
-
-
-## True while anything is queued or latency is on, so a host skips [method advance] otherwise.
-func busy() -> bool:
-	return _effective > 0.0 or not _queue.is_empty()
-
-
-## Holds [param action] for [method effective] seconds.
-# native-twin: GSSimNetLatency.hold
-func hold(action: Callable) -> void:
-	_queue_native.hold(self, action)
-
-
-## Moves the clock on and runs what has come due, in order.
-# native-twin: GSSimNetLatency.advance
-func advance(delta: float) -> void:
-	_queue_native.advance(self, delta)
-
-
-## Packets still held.
-func pending() -> int:
-	return _queue.size()
 
 
 func set_cvar(cvar_name: String, value: String) -> bool:
@@ -139,11 +105,3 @@ func _refresh() -> void:
 	if _effective == 0.0:
 		_flush()
 	changed.emit(_effective)
-
-
-# Order matters for reliable messages: whatever is held leaves before anything newer can overtake it.
-func _flush() -> void:
-	var held := _queue
-	_queue = []
-	for entry in held:
-		(entry[1] as Callable).call()
