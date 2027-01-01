@@ -6,5 +6,6 @@ extends "gs_net_behaviour_native.gd"
 
 
 ## Writes a property. Override to validate or to trigger side effects.
+# hot-script: hook a game may override it: predict.rs. Per-tick work here: WRITE IT IN RUST.
 func _net_write_property(property: StringName, value: Variant) -> void:
 	set(property, value)

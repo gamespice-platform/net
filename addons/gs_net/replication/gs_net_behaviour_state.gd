@@ -81,7 +81,7 @@ func _net_removed() -> void:
 ## Extra state [GSNetHistory] records beside position and rotation each tick (a crouch flag, an
 ## animation frame), merged across the entity's behaviours. Default: none, a shared read-only empty
 ## dictionary, so a behaviour that adds nothing allocates nothing.
-func _net_record_history() -> Dictionary:
+func _net_record_history() -> Dictionary:  # hot-script: hook a game may override it: history_roster.rs lists only behaviours that override it. Per-tick work here: WRITE IT IN RUST.
 	return _NO_HISTORY
 
 

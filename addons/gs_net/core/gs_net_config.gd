@@ -356,6 +356,7 @@ func interpolation_delay() -> float:
 
 
 ## Bits used per position axis, derived from the world size and step.
+# hot-script: hook a game may override it: feet.rs computes it natively unless a subclass overrides it. Per-tick work here: WRITE IT IN RUST.
 func position_bits() -> int:
 	return GSNetWriter.bits_for_step(
 		-world_extent, world_extent, position_step
