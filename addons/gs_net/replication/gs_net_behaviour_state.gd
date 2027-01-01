@@ -88,5 +88,6 @@ func _net_record_history() -> Dictionary:  # hot-script: hook a game may overrid
 const _NO_HISTORY: Dictionary = {}
 
 
+# hot-script: hook asked only for a subclass that overrides it. Per-tick work here: WRITE IT IN RUST.
 func _net_read_property(property: StringName) -> Variant:
 	return get(property)

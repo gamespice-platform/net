@@ -22,10 +22,11 @@ func _read(reader: GSNetReader) -> void:
 ## asked once. A [code]_read[/code] kept beside it must read the same; one overridden further down wins over it.
 ## The library also writes by it where that gives the bits of [method _write]; a [code]FLAG[/code] row without a name is then
 ## set when the first named row behind it holds zero or more. docs/native.md.
-func _wire_layout() -> PackedFloat64Array:
+func _wire_layout() -> PackedFloat64Array:  # hot-script: hook asked once per command class for its layout; a game overrides it. Per-tick work here: WRITE IT IN RUST.
 	return PackedFloat64Array()
 
 
+# hot-script: hook asked once per command class for its layout; a game overrides it. Per-tick work here: WRITE IT IN RUST.
 func _wire_names() -> PackedStringArray:
 	return PackedStringArray()
 
