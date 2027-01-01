@@ -111,6 +111,7 @@ func _split(grid_origin: Vector3, size: float, grid_dims: Vector3i, lo: Vector3i
 ## From a BSP's visibility, the arrays of [code]GSMapBspMesh[/code]'s [code]vis[/code] record (metres, Godot axes): [param map_planes] nx ny nz d,
 ## [param map_nodes] plane front back, [param map_leaf_cluster] per leaf, [param pvs] Quake-compressed rows at [param pvs_offsets] (-1 sees all),
 ## [param map_head] the root. Milliseconds: rows decoded once, nothing baked per position.
+# hot-script: rules runs when maps are listed, built, baked or loaded. Per-tick work here: WRITE IT IN RUST.
 static func bake_bsp(
 	map_planes: PackedFloat32Array, map_nodes: PackedInt32Array, map_leaf_cluster: PackedInt32Array,
 	cluster_count: int, pvs_offsets: PackedInt32Array, pvs: PackedByteArray, map_head: int,
