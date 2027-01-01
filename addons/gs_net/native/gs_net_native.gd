@@ -1,8 +1,7 @@
 class_name GSNetNative
 extends RefCounted
 ## Loads GameSpice Net's optional native snapshot library and makes a [code]GSNetNativeCore[/code] for
-## a server's [GSNetManager] when [member GSNetConfig.native] asks for one. Never required: on
-## any failure the GDScript path runs and the reason is logged once. See docs/native.md.
+## a tool that asks for one; a server's [GSNetManager] sends through gs-sim's GSSimNetCore. See docs/native.md.
 
 const CHANNEL := "net.native"
 
@@ -19,8 +18,8 @@ static var _reason := ""
 
 
 ## A new core for one manager, or the reason there is none.
-static func make_core(config: GSNetConfig) -> GSResult:
-	var res := load_library(config.native_path if config != null else "")
+static func make_core() -> GSResult:
+	var res := load_library()
 	if not res.ok:
 		return res
 	return GSResult.success(ClassDB.instantiate(CORE_CLASS))
