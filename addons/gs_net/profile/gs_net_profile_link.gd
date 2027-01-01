@@ -85,13 +85,13 @@ static func decode_body(body: String) -> GSResult:
 
 class RequestMessage extends "gs_net_profile_message.gd":
 	const _profile_tag := 1
-	const _profile_link := GSNetProfileLink
+	var _profile_link: Variant = GSNetProfileLink
 	var body := ""
 
 
 class RowMessage extends "gs_net_profile_message.gd":
 	const _profile_tag := 2
-	const _profile_link := GSNetProfileLink
+	var _profile_link: Variant = GSNetProfileLink
 	var body := ""
 
 
