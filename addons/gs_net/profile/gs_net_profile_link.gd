@@ -5,7 +5,7 @@ extends GSSimNetProfileLink
 ## [code]GSNetProfileLink.attach(manager, runtime)[/code] before the manager starts (message types
 ## seal on first use); then [method peer_joined] per peer, [method submit] a request, [member actor_of].
 
-const _profile_result := GSResult
+var _profile_result: Variant = GSResult
 const CHANNEL := "profile"
 const TYPE_REQUEST := &"profile.request"
 const TYPE_ROW := &"profile.row"

@@ -13,7 +13,7 @@ extends "gs_net_behaviour_receive.gd"
 const _MAX_NET_VARS := 63
 
 
-const _net_writer := GSNetWriter
+var _net_writer: Variant = GSNetWriter
 var _net_var_type: Script = GSNetVar
 var _field_types: Dictionary = GSNetVar.Type
 var _custom_kind: int = GSNetVar.Type.CUSTOM
