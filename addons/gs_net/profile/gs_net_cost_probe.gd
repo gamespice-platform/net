@@ -38,6 +38,7 @@ static func bind(script: Script) -> void:
 	_looked = true
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 static func _find() -> void:
 	_looked = true
 	for entry: Dictionary in ProjectSettings.get_global_class_list():
