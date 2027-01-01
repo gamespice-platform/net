@@ -50,3 +50,4 @@ Switches back to GDScript named below (`GSNetWriter.native_pack`, `native_unpack
 | 54 | Needs gs-sim 351: `GSNetInput.read_batch` and `write_batch`, `receive_ack` and `receive_ack_payload` are gs-sim's; a game's Rust match port reads, acks and queues an input packet without calling them. |
 | 55 | `GSNetInput.Buffer.overflow_count` (counted by gs-sim 388): commands dropped past the queue's capacity before the simulation took them |
 | 56 | Needs gs-sim 403: gs-sim reads a client's snapshot, its unchanged list and the entity it reconciles without asking a script, and `GSNetSnapshotBatch.apply`, `apply_tail`, `take_predicted` and `GSNetBehaviour.apply_unchanged` are gone. A stock interest strategy is read by gs-sim; a game's own is asked only for what it overrides |
+| 57 | Gone with the move into GameSpice Sim (needs 1129): `GSNetConfig.history_samples`. |
