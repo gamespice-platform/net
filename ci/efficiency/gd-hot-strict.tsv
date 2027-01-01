@@ -1,6 +1,5 @@
 # gd-native-strict
 # Baselines only shrink: scripts/<gate> --update lowers or drops entries and refuses to add.
-addons/gs_net/core/gs_net_config.gd::position_bits::unported_gdscript	3
 addons/gs_net/profile/gs_net_cost_probe.gd::_find::unported_gdscript	5
 addons/gs_net/profile/gs_net_cost_probe.gd::note::unported_gdscript	5
 addons/gs_net/replication/gs_net_behaviour_state.gd::_net_read_property::unported_gdscript	1

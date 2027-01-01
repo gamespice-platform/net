@@ -25,7 +25,6 @@ addons/gs_net/prediction/gs_net_input_wire.gd::_compare::hot_gdscript	23
 addons/gs_net/prediction/gs_net_input_wire.gd::_differences::hot_gdscript	12
 addons/gs_net/prediction/gs_net_input_wire.gd::differences::hot_gdscript	6
 addons/gs_net/prediction/gs_net_input_wire.gd::of::hot_gdscript	6
-addons/gs_net/replication/gs_net_behaviour_receive.gd::_net_write_property::hot_gdscript	1
 addons/gs_net/replication/gs_net_registry.gd::count::hot_gdscript	1
 addons/gs_net/replication/gs_net_registry.gd::ids::hot_gdscript	5
 addons/gs_net/replication/gs_net_registry.gd::is_authority::hot_gdscript	1
