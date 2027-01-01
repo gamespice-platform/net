@@ -17,6 +17,7 @@ class Player extends GSNetBehaviour:
 	var grounded := true
 
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _register_net_vars() -> void:
 		replicate(&"position", GSNetVar.Type.VECTOR3_POSITION).interpolated()
 		replicate(&"velocity", GSNetVar.Type.VECTOR3_VELOCITY)
@@ -42,6 +43,7 @@ class Npc extends GSNetBehaviour:
 	var net_anim := 0
 	var net_flags := 0
 
+	@warning_ignore("native_method_override")
 	@warning_ignore("native_method_override")
 	func _register_net_vars() -> void:
 		replicate(&"net_x", GSNetVar.Type.FLOAT_RANGE).range_of(-2048.0, 2048.0).bits(20).interpolated()

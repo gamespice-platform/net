@@ -31,9 +31,11 @@ class Movement extends GSNetBehaviour:
 	var fresh_ticks: int = 0
 
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _net_predicts() -> bool:
 		return predicts
 
+	@warning_ignore("native_method_override")
 	@warning_ignore("native_method_override")
 	func _register_net_vars() -> void:
 		replicate(&"position", GSNetVar.Type.VECTOR3_POSITION) \
@@ -44,12 +46,14 @@ class Movement extends GSNetBehaviour:
 		replicate(&"health", GSNetVar.Type.UINT).bits(8).interpolated()
 
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _net_apply_input(input_object: Object, _tick: int) -> void:
 		var input := input_object as GSNetInput
 		current_input = input as DemoInput
 
 	## Deterministic given the same input and starting state — the property the
 	## whole prediction model depends on.
+	@warning_ignore("native_method_override")
 	@warning_ignore("native_method_override")
 	func _net_simulate(_tick: int, delta: float) -> void:
 		if net_replaying:
@@ -72,6 +76,7 @@ class Movement extends GSNetBehaviour:
 		if moves_body:
 			_move_body()
 
+	@warning_ignore("native_method_override")
 	@warning_ignore("native_method_override")
 	func _net_state_applied(_tick: int) -> void:
 		if keeps_own_state:
@@ -120,6 +125,7 @@ class Angled extends GSNetBehaviour:
 	var speed: float = 0.0
 
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _register_net_vars() -> void:
 		replicate(&"yaw", GSNetVar.Type.ANGLE).interpolated()
 		replicate(&"pitch", GSNetVar.Type.ANGLE).interpolated()
@@ -136,10 +142,12 @@ class Interpolated extends GSNetBehaviour:
 	var last_tick: int = -1
 
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _register_net_vars() -> void:
 		replicate(&"position", GSNetVar.Type.VECTOR3_POSITION).interpolated()
 		replicate(&"health", GSNetVar.Type.UINT).bits(8)
 
+	@warning_ignore("native_method_override")
 	@warning_ignore("native_method_override")
 	func _net_interpolated(tick: int) -> void:
 		notifications += 1
@@ -266,6 +274,7 @@ class FrozenProbe extends GSNetInterestDistance:
 	var asks_with_observer: int = 0
 
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _is_relevant(observer_object: Object, entity_object: Object, context: Dictionary) -> bool:
 		var observer := observer_object as GSNetIdentity
 		var entity := entity_object as GSNetIdentity
@@ -275,6 +284,7 @@ class FrozenProbe extends GSNetInterestDistance:
 				unfrozen_asks += 1
 		return super._is_relevant(observer, entity, context)
 
+	@warning_ignore("native_method_override")
 	@warning_ignore("native_method_override")
 	func is_thread_safe() -> bool:
 		return true
@@ -296,6 +306,7 @@ class Pacer extends GSNetBehaviour:
 	var heard_position: Vector3 = Vector3.ZERO
 
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _register_net_vars() -> void:
 		replicate(&"position", GSNetVar.Type.VECTOR3_POSITION).interpolated()
 		replicate(&"velocity", GSNetVar.Type.VECTOR3_VELOCITY)
@@ -310,11 +321,13 @@ class Pacer extends GSNetBehaviour:
 		return [Vector3(NEAR_X + travelled - span, 0.0, 0.0), Vector3(speed, 0.0, 0.0)]
 
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _net_simulate(tick: int, delta: float) -> void:
 		var now := at(tick, delta)
 		position = now[0]
 		velocity = now[1]
 
+	@warning_ignore("native_method_override")
 	@warning_ignore("native_method_override")
 	func _net_state_applied(tick: int) -> void:
 		var said := received_values()
@@ -336,15 +349,18 @@ class Bumper extends GSNetBehaviour:
 	var obstacle_at: Callable = Callable()
 
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _register_net_vars() -> void:
 		replicate(&"position", GSNetVar.Type.VECTOR3_POSITION).interpolated()
 		replicate(&"velocity", GSNetVar.Type.VECTOR3_VELOCITY)
 
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _net_apply_input(input_object: Object, _tick: int) -> void:
 		var input := input_object as GSNetInput
 		current_input = input as DemoInput
 
+	@warning_ignore("native_method_override")
 	@warning_ignore("native_method_override")
 	func _net_simulate(tick: int, delta: float) -> void:
 		if current_input != null:
@@ -369,6 +385,7 @@ class ExcludeInterest extends GSNetInterest:
 		strategy_name = "all-but"
 		evaluation_interval_sec = 0.0
 
+	@warning_ignore("native_method_override")
 	@warning_ignore("native_method_override")
 	func _is_relevant(
 		_observer: Object,
@@ -432,17 +449,21 @@ class ChatMessage extends GSNetMessage:
 	var text: String = ""
 
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _type_name() -> StringName:
 		return &"demo.chat"
 
+	@warning_ignore("native_method_override")
 	@warning_ignore("native_method_override")
 	func _write(w: GSSimNetWriter) -> void:
 		w.write_string(text, 128)
 
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _read(r: GSSimNetReader) -> void:
 		text = r.read_string(128)
 
+	@warning_ignore("native_method_override")
 	@warning_ignore("native_method_override")
 	func _validate() -> GSResult:
 		if text.strip_edges() == "":
@@ -455,13 +476,16 @@ class ServerNotice extends GSNetMessage:
 	var notice: String = ""
 
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _type_name() -> StringName:
 		return &"demo.notice"
 
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _write(w: GSSimNetWriter) -> void:
 		w.write_string(notice, 128)
 
+	@warning_ignore("native_method_override")
 	@warning_ignore("native_method_override")
 	func _read(r: GSSimNetReader) -> void:
 		notice = r.read_string(128)
@@ -473,14 +497,17 @@ class ChatMessageV2 extends GSNetMessage:
 	var colour: int = 7
 
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _type_name() -> StringName:
 		return &"demo.chat"
 
+	@warning_ignore("native_method_override")
 	@warning_ignore("native_method_override")
 	func _write(w: GSSimNetWriter) -> void:
 		w.write_string(text, 128)
 		w.write_uint(colour, 8)
 
+	@warning_ignore("native_method_override")
 	@warning_ignore("native_method_override")
 	func _read(r: GSSimNetReader) -> void:
 		text = r.read_string(128)
@@ -493,13 +520,16 @@ class ExtraMessage extends GSNetMessage:
 	var value: int = 0
 
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _type_name() -> StringName:
 		return &"demo.extra"
 
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _write(w: GSSimNetWriter) -> void:
 		w.write_uint(value, 16)
 
+	@warning_ignore("native_method_override")
 	@warning_ignore("native_method_override")
 	func _read(r: GSSimNetReader) -> void:
 		value = r.read_uint(16)
@@ -508,13 +538,16 @@ class ExtraMessage extends GSNetMessage:
 ## A type one end has and REQUIRES, which a peer cannot do without.
 class VitalMessage extends GSNetMessage:
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _type_name() -> StringName:
 		return &"demo.vital"
 
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _write(_w: GSSimNetWriter) -> void:
 		pass
 
+	@warning_ignore("native_method_override")
 	@warning_ignore("native_method_override")
 	func _read(_r: GSSimNetReader) -> void:
 		pass
@@ -548,6 +581,7 @@ class ObserverVars extends GSNetBehaviour:
 	var wobble: int = 0
 
 	@warning_ignore("native_method_override")
+	@warning_ignore("native_method_override")
 	func _register_net_vars() -> void:
 		replicate(&"alive", GSNetVar.Type.BOOL).to_observers_only()
 		replicate(&"hp", GSNetVar.Type.UINT).bits(8).to_observers_only()
@@ -561,6 +595,7 @@ class TagInterest extends GSNetInterest:
 		strategy_name = "objectives-only"
 		evaluation_interval_sec = 0.0
 
+	@warning_ignore("native_method_override")
 	@warning_ignore("native_method_override")
 	func _is_relevant(
 		_observer: Object,
@@ -584,6 +619,7 @@ class Sharing extends GSNetBehaviour:
 	var seen: int = 0
 	var kind: int = 1
 
+	@warning_ignore("native_method_override")
 	@warning_ignore("native_method_override")
 	func _register_net_vars() -> void:
 		replicate(&"position", GSNetVar.Type.VECTOR3_POSITION).interpolated()
