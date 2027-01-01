@@ -46,4 +46,4 @@ const _message_reader := GSNetReader
 
 
 func _to_string() -> String:
-	return "%s(from %d)" % [_type_name(), sender_peer_id]
+	return "%s(from %d)" % [call(&"_type_name"), sender_peer_id]

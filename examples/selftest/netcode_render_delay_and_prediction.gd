@@ -319,8 +319,8 @@ func _test_prediction() -> void:
 
 	var authoritative_at_10 := {}
 	for input in inputs:
-		server_movement._net_apply_input(input, input.tick)
-		server_movement._net_simulate(input.tick, dt)
+		server_movement.call(&"_net_apply_input", input, input.tick)
+		server_movement.call(&"_net_simulate", input.tick, dt)
 		if input.tick == 10:
 			authoritative_at_10 = server_movement.snapshot_values().duplicate()
 
@@ -339,8 +339,8 @@ func _test_prediction() -> void:
 
 	for input in inputs:
 		buffer.push(input)
-		client_movement._net_apply_input(input, input.tick)
-		client_movement._net_simulate(input.tick, dt)
+		client_movement.call(&"_net_apply_input", input, input.tick)
+		client_movement.call(&"_net_simulate", input.tick, dt)
 
 	client_movement.position += Vector3(3.0, 0.0, 0.0)
 	_check("the client diverged before reconciling",
@@ -396,8 +396,8 @@ func _check_prediction_holes(
 	var holed_at_10 := {}
 	for input in inputs:
 		if input.tick < 14 or input.tick > 16:
-			holed_server_movement._net_apply_input(input, input.tick)
-		holed_server_movement._net_simulate(input.tick, dt)
+			holed_server_movement.call(&"_net_apply_input", input, input.tick)
+		holed_server_movement.call(&"_net_simulate", input.tick, dt)
 		if input.tick == 10:
 			holed_at_10 = holed_server_movement.snapshot_values().duplicate()
 	var holed_client := _in_tree(_make_entity(&"player", 2))

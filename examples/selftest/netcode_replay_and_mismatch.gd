@@ -125,8 +125,8 @@ func _mismatch_run(skip: bool, bumps: Array, dead_from: int = -1, dead_to: int =
 		input.delta = 1.0 / 60.0
 		input.move = Vector2(1.0, 0.0) if (t / 6) % 2 == 0 else Vector2(0.0, 1.0)
 		var _pushed: GSResult = c.local_inputs().push(input)
-		server._net_apply_input(input, t)
-		server._net_simulate(t, 1.0 / 60.0)
+		server.call(&"_net_apply_input", input, t)
+		server.call(&"_net_simulate", t, 1.0 / 60.0)
 		if bumps.has(t):
 			server.position += Vector3(0.5, 0.0, 0.0)
 		states[t] = {&"position": server.position, &"velocity": server.velocity}

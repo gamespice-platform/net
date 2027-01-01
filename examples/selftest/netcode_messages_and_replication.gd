@@ -693,7 +693,7 @@ func _test_interest() -> void:
 	print("[interest]")
 
 	_check("the stock strategies are thread-safe, a subclass is not unless it says so",
-		GSNetInterestDistance.new().is_thread_safe() and GSNetInterestGrid.new().is_thread_safe()
+		GSNetInterestDistance.new().call(&"is_thread_safe") and GSNetInterestGrid.new().call(&"is_thread_safe")
 		and GSNetInterestAll.new().is_thread_safe() and not PlainDistance.new().is_thread_safe())
 
 	var config := GSNetConfig.new()

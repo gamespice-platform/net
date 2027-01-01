@@ -695,8 +695,8 @@ func _test_correction_offsets() -> void:
 	var server_movement := server_entity.behaviours[0] as Movement
 	var at_10 := {}
 	for input in inputs:
-		server_movement._net_apply_input(input, input.tick)
-		server_movement._net_simulate(input.tick, dt)
+		server_movement.call(&"_net_apply_input", input, input.tick)
+		server_movement.call(&"_net_simulate", input.tick, dt)
 		if input.tick == 10:
 			at_10 = server_movement.snapshot_values().duplicate()
 
@@ -708,8 +708,8 @@ func _test_correction_offsets() -> void:
 	var buffer := GSNetInput.Buffer.new(config.input_history_ticks)
 	for input in inputs:
 		buffer.push(input)
-		client_movement._net_apply_input(input, input.tick)
-		client_movement._net_simulate(input.tick, dt)
+		client_movement.call(&"_net_apply_input", input, input.tick)
+		client_movement.call(&"_net_simulate", input.tick, dt)
 
 	var predictor := GSNetPredictor.new(config)
 	predictor.fixed_now_ms = 1000

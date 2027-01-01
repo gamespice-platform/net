@@ -143,7 +143,7 @@ func register(
 			"'%s' must extend GSNetMessage." % type_name
 		)
 
-	var declared: StringName = (probe as GSNetMessage)._type_name()
+	var declared: StringName = (probe as GSNetMessage).call(&"_type_name")
 	if declared != type_name:
 		return GSResult.fail(
 			GSError.CODE_INVALID,
