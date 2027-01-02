@@ -298,6 +298,23 @@ func _native_predict_step(host: GSNetManager, guests: Array[GSNetManager], s: in
 	host.server_tick(s)
 
 
+## The LIST row of [method _test_read_fields] read one value at a time.
+func _single_list(single: GSNetReader) -> Array:
+	var rows := []
+	for i in single.read_varint():
+		rows.append({"a": single.read_varint(), "b": single.read_svarint()})
+	return rows
+
+
+## The MAP row of [method _test_read_fields] read one value at a time.
+func _single_map(single: GSNetReader) -> Dictionary:
+	var rows := {}
+	for i in single.read_varint():
+		var key := single.read_string(16)
+		rows[key] = single.read_float32()
+	return rows
+
+
 ## [b]A body read by its layout is what the single reads give.[/b] Every kind [method GSNetReader.read_fields] has, whole and cut at every byte,
 ## in script and in gs-sim.
 func _test_read_fields() -> void:
@@ -344,7 +361,7 @@ func _test_read_fields() -> void:
 		"vec3": single.read_vector3_range(-4096.0, 4096.0, 20),
 		"vec3_f32": Vector3(single.read_float32(), single.read_float32(), single.read_float32()),
 		"string": single.read_string(32), "angle": single.read_angle(12), "quat": single.read_quaternion(9),
-		"list": [{"a": 5, "b": -5}, {"a": 6, "b": -6}], "map": {"rule": 2.5}, "tail": 77, "ok": true,
+		"list": _single_list(single), "map": _single_map(single), "tail": single.read_varint(), "ok": true,
 	}
 	var whole := GSNetReader.new(bytes)
 	_check("read_fields gives what the single reads give", whole.read_fields(layout, names) == expected and whole.ok()
