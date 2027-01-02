@@ -94,7 +94,7 @@ func _bump_drive(host: GSNetManager, guest: GSNetManager, bumper_s: Bumper, bump
 		input.delta = dt
 		input.move = Vector2(1.0, 0.0)
 		guest.local_inputs().push(input)
-		bumper_c._net_apply_input(input, c)
+		bumper_c.call(&"_net_apply_input", input, c)
 		guest.predictor.predict(guest.registry.predicted(), c, dt)
 		client_at[c] = bumper_c.position
 

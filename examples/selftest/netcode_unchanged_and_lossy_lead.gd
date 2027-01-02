@@ -299,7 +299,7 @@ func _test_server_driven_vars() -> void:
 			input.delta = 1.0 / 60.0
 			input.move = move
 			guests[g].local_inputs().push(input)
-			moving[g]._net_apply_input(input, c)
+			moving[g].call(&"_net_apply_input", input, c)
 			guests[g].predictor.predict(guests[g].registry.predicted(), c, 1.0 / 60.0)
 		var copy := DemoInput.new()
 		copy.tick = c
@@ -576,8 +576,8 @@ func _check_replay_from_inside_a_hole() -> void:
 	var at := {}
 	for input in inputs:
 		if input.tick < 14 or input.tick > 16:
-			server_movement._net_apply_input(input, input.tick)
-		server_movement._net_simulate(input.tick, dt)
+			server_movement.call(&"_net_apply_input", input, input.tick)
+		server_movement.call(&"_net_simulate", input.tick, dt)
 		if input.tick >= 12 and input.tick <= 15:
 			at[input.tick] = server_movement.snapshot_values().duplicate()
 	var client := _in_tree(_make_entity(&"player", 2))

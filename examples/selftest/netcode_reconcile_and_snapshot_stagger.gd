@@ -200,7 +200,7 @@ func _once_push_inputs(guests: Array[GSNetManager], moving: Array[Movement], mov
 		input.delta = 1.0 / 60.0
 		input.move = move
 		guests[g].local_inputs().push(input)
-		moving[g]._net_apply_input(input, c)
+		moving[g].call(&"_net_apply_input", input, c)
 		guests[g].predictor.predict(guests[g].registry.predicted(), c, 1.0 / 60.0)
 
 
@@ -275,9 +275,9 @@ func _test_skip_matching_replays(own_state: bool) -> void:
 			if g == 2 and guests[g].clock.is_synced():
 				guests[g].predict_tick(c, input)
 				continue
-			moving[g]._net_apply_input(input, c)
+			moving[g].call(&"_net_apply_input", input, c)
 			if g == 3:
-				moving[g]._net_simulate(c, 1.0 / 60.0)
+				moving[g].call(&"_net_simulate", c, 1.0 / 60.0)
 			else:
 				guests[g].predictor.predict(guests[g].registry.predicted(), c, 1.0 / 60.0)
 

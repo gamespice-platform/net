@@ -261,7 +261,7 @@ func _standing_still_run(server_moves: bool, lossy: bool, stop_at: int, compact:
 		input.delta = 1.0 / 60.0
 		input.move = Vector2(1.0, 0.0)
 		guest.local_inputs().push(input)
-		client_movement._net_apply_input(input, c)
+		client_movement.call(&"_net_apply_input", input, c)
 		guest.predictor.predict(guest.registry.predicted(), c, 1.0 / 60.0)
 		client_at[c] = client_movement.position
 
